@@ -353,11 +353,10 @@ export default function DnsSettings() {
                 .map((ipVersion) => plainIpPresetFor(preset, ipVersion))
                 .filter((variant): variant is DnsResolverPreset => variant !== null);
               const isPlainPreset = preset.type === "plain";
-              const hidesTlsLabel = ["NextDNS", "AdGuard DNS (Family)", "Control D (Family)"].includes(preset.name);
               const primaryOptionLabel = isPlainPreset
                 ? ipVersionLabel(preset.ipVersion)
                 : preset.type === "dot"
-                  ? hidesTlsLabel ? "Encrypted" : "TLS"
+                  ? "TLS"
                   : "DoH";
               return (
                 <div key={preset.name} className="flex flex-col justify-between gap-3 rounded-lg border border-white/10 bg-black/20 p-3">
