@@ -154,6 +154,25 @@ export const authUserLinks = pgTable("auth_user_links", {
   linkedAt: timestamp("linked_at").notNull().defaultNow(),
 });
 
+export const googleAuthIdentities = pgTable("google_auth_identities", {
+  googleSubject: text("google_subject").primaryKey(),
+  canonicalUserId: text("canonical_user_id").notNull(),
+  email: text("email").notNull(),
+  name: text("name").notNull(),
+  picture: text("picture"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+});
+
+export const safeNetAuthSessions = pgTable("safenet_auth_sessions", {
+  id: text("id").primaryKey(),
+  tokenHash: text("token_hash").notNull().unique(),
+  userId: text("user_id").notNull(),
+  email: text("email").notNull(),
+  expiresAt: timestamp("expires_at").notNull(),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+});
+
 // Control D API credentials are stored per authenticated SafeNet user and
 // contain only authenticated-encryption output, never the provider token.
 export const controlDCredentials = pgTable("control_d_credentials", {

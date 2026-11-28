@@ -9,12 +9,8 @@ import { startDdnsScheduler } from "./ddns-service";
 import { registerRequestOriginMiddleware } from "./request-origin";
 import { installGlitchTipExpressErrorHandler } from "./glitchtip";
 import { registerRevenueCatRoutes } from "./revenuecat";
-import { auth0AuthMiddleware } from "./auth";
-import { betterAuthSessionMiddleware } from "./auth";
-import { toNodeHandler } from "better-auth/node";
-import { betterAuthInstance } from "./better-auth";
+import { safeNetSessionMiddleware } from "./auth";
 import { registerMobileAuthConfigRoute } from "./mobile-auth-config";
-import { registerMobileAuthRoutes } from "./mobile-auth";
 
 const app = express();
 const httpServer = createServer(app);
@@ -29,9 +25,7 @@ declare module "http" {
 
 registerRequestOriginMiddleware(app);
 registerMobileAuthConfigRoute(app);
-app.all("/api/auth/*splat", toNodeHandler(betterAuthInstance));
-app.use(betterAuthSessionMiddleware);
-app.use(auth0AuthMiddleware);
+app.use(safeNetSessionMiddleware);
 app.use(
   express.json({
     verify: (req, _res, buf) => {
@@ -41,7 +35,6 @@ app.use(
 );
 
 app.use(express.urlencoded({ extended: false }));
-registerMobileAuthRoutes(app);
 registerRevenueCatRoutes(app);
 
 export function log(message: string, source = "express") {

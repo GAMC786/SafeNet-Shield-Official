@@ -1,7 +1,8 @@
-import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
+import { createHmac, randomBytes, randomInt, timingSafeEqual } from "node:crypto";
 import { and, desc, eq, gt, isNull } from "drizzle-orm";
 import { appLockRecoveryChallenges } from "@shared/schema";
 import { db } from "./db";
+import { sendAuthEmail } from "./auth-email";
 
 const CODE_TTL_MS = 10 * 60 * 1000;
 const REQUEST_COOLDOWN_MS = 60 * 1000;
@@ -41,23 +42,12 @@ function signHandoffPayload(payload: string) {
     .digest("base64url");
 }
 
-function auth0Settings() {
-  const domain = (process.env.AUTH0_DOMAIN ?? process.env.VITE_AUTH0_DOMAIN)?.trim()
-    .replace(/^https?:\/\//i, "").replace(/\/+$/, "");
-  const clientId = (process.env.AUTH0_CLIENT_ID ?? process.env.VITE_AUTH0_CLIENT_ID)?.trim();
-  const audience = (process.env.AUTH0_AUDIENCE ?? process.env.VITE_AUTH0_AUDIENCE)?.trim();
-  if (!domain || !clientId || !audience) {
-    throw new Error("Auth0 is not configured for App Lock recovery.");
-  }
-  return { domain, clientId, audience };
-}
-
 export async function requestAppLockEmailRecovery(emailAddress: string) {
   const email = emailAddress.trim().toLowerCase();
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 320) {
     return { sent: false, message: "Enter a valid account email address." };
   }
-  const userId = `auth0-passwordless:${email}`;
+  const userId = `google-email:${email}`;
   const now = new Date();
   const recentCutoff = new Date(now.getTime() - REQUEST_COOLDOWN_MS);
   const [recent] = await db
@@ -80,37 +70,25 @@ export async function requestAppLockEmailRecovery(emailAddress: string) {
   }
 
   const expiresAt = new Date(now.getTime() + CODE_TTL_MS);
+  const code = randomInt(0, 1_000_000).toString().padStart(6, "0");
   const [challenge] = await db
     .insert(appLockRecoveryChallenges)
     .values({
       userId,
-      codeHash: hashCode(userId, randomBytes(32).toString("hex")),
+      codeHash: hashCode(userId, code),
       expiresAt,
     })
     .returning({ id: appLockRecoveryChallenges.id });
 
-  const { domain, clientId } = auth0Settings();
-  const response = await fetch(`https://${domain}/passwordless/start`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      client_id: clientId,
-      connection: "email",
-      email,
-      send: "code",
-    }),
-  });
-  if (!response.ok) {
-    console.error("Auth0 rejected App Lock email OTP request.", {
-      status: response.status,
+  try {
+    await sendAuthEmail({
+      to: email,
+      subject: "SafeNet App Lock recovery code",
+      action: "recover your App Lock passcode",
+      code,
     });
-    if (response.status === 429) {
-      return {
-        sent: false,
-        message: "A recovery request was made recently. Wait before trying again.",
-      };
-    }
-    // Keep the per-email cooldown and do not reveal whether the email is registered.
+  } catch {
+    // Keep the response generic and preserve the cooldown after a send failure.
     return {
       sent: true,
       message: "If this email has a SafeNet account, a one-time code will arrive shortly.",
@@ -125,7 +103,7 @@ export async function requestAppLockEmailRecovery(emailAddress: string) {
 
 export async function verifyAppLockEmailRecovery(emailAddress: string, code: string) {
   const email = emailAddress.trim().toLowerCase();
-  const userId = `auth0-passwordless:${email}`;
+  const userId = `google-email:${email}`;
   const now = new Date();
   const [challenge] = await db
     .select()
@@ -144,26 +122,7 @@ export async function verifyAppLockEmailRecovery(emailAddress: string, code: str
   }
 
   const nextAttempts = challenge.attempts + 1;
-  let matches = false;
-  try {
-    const { domain, clientId, audience } = auth0Settings();
-    const response = await fetch(`https://${domain}/oauth/token`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        grant_type: "http://auth0.com/oauth/grant-type/passwordless/otp",
-        client_id: clientId,
-        username: email,
-        otp: code,
-        realm: "email",
-        audience,
-        scope: "openid profile email",
-      }),
-    });
-    matches = response.ok;
-  } catch {
-    matches = false;
-  }
+  const matches = /^\d{6}$/.test(code) && codesMatch(challenge.codeHash, hashCode(userId, code));
   await db
     .update(appLockRecoveryChallenges)
     .set({

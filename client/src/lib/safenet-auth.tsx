@@ -1,8 +1,5 @@
 import { createContext, useContext, useEffect, useMemo, useState, type PropsWithChildren } from "react";
-import { useAuth0 } from "@auth0/auth0-react";
-import { apiFetch } from "./api";
-import { betterAuthClient } from "./better-auth-client";
-import { setAuthTokenProvider } from "./api";
+import { apiFetch, setAuthTokenProvider } from "./api";
 import { getNativeAuthValue, isNativeAndroid, removeNativeAuthValue } from "./native-auth-storage";
 
 type SafeNetUser = {
@@ -22,95 +19,68 @@ type SafeNetAuthState = {
 };
 
 const SafeNetAuthContext = createContext<SafeNetAuthState | null>(null);
+const NATIVE_SESSION_KEY = "safenet_session_token";
+
 export function SafeNetAuthProvider({ children }: PropsWithChildren) {
-  const { data: session, isPending: isLoading } = betterAuthClient.useSession();
-  const legacyAuth = useAuth0();
-  const audience = window.__SAFENET_RUNTIME_CONFIG__?.auth0Audience ?? "";
-  const [canonicalUserId, setCanonicalUserId] = useState<string | null>(null);
   const [nativeToken, setNativeToken] = useState<string | null>(null);
-  const [linkError, setLinkError] = useState<string | null>(null);
-  const [identityLoaded, setIdentityLoaded] = useState(false);
-  const isAuthenticated = Boolean(session?.user) || legacyAuth.isAuthenticated || Boolean(nativeToken);
+  const [user, setUser] = useState<SafeNetUser | null>(null);
+  const [isLoaded, setIsLoaded] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    setAuthTokenProvider(async () => nativeToken || undefined);
+    return () => setAuthTokenProvider(null);
+  }, [nativeToken]);
 
   useEffect(() => {
     let cancelled = false;
-    if (!isNativeAndroid()) {
-      setNativeToken(null);
-      return () => { cancelled = true; };
-    }
-    void getNativeAuthValue("better_auth_token")
-      .then((token) => { if (!cancelled) setNativeToken(token); })
-      .catch(() => { if (!cancelled) setNativeToken(null); });
+    void (async () => {
+      try {
+        const token = isNativeAndroid() ? await getNativeAuthValue(NATIVE_SESSION_KEY) : null;
+        if (cancelled) return;
+        setNativeToken(token);
+        setAuthTokenProvider(async () => token || undefined);
+        const response = await apiFetch("/api/safenet/auth/session", { cache: "no-store" });
+        if (response.status === 401) {
+          setUser(null);
+          return;
+        }
+        const result = await response.json().catch(() => ({}));
+        if (!response.ok || typeof result.userId !== "string") {
+          throw new Error(result.message || "SafeNet could not load your sign-in session.");
+        }
+        setUser({
+          id: result.userId,
+          email: typeof result.email === "string" ? result.email : null,
+          firstName: null,
+          lastName: null,
+        });
+      } catch (authError) {
+        if (!cancelled) {
+          setUser(null);
+          setError(authError instanceof Error ? authError.message : "SafeNet could not load your sign-in session.");
+        }
+      } finally {
+        if (!cancelled) setIsLoaded(true);
+      }
+    })();
     return () => { cancelled = true; };
   }, []);
 
-  useEffect(() => {
-    setAuthTokenProvider(async () => {
-      if (nativeToken) return nativeToken;
-      if (!legacyAuth.isAuthenticated) return undefined;
-      return legacyAuth.getAccessTokenSilently({ authorizationParams: { audience } });
-    });
-    return () => setAuthTokenProvider(null);
-  }, [audience, legacyAuth.getAccessTokenSilently, legacyAuth.isAuthenticated, nativeToken]);
-
-  useEffect(() => {
-    let cancelled = false;
-    setIdentityLoaded(false);
-    setCanonicalUserId(null);
-    setLinkError(null);
-    if (!isAuthenticated) {
-      setIdentityLoaded(!isLoading && !legacyAuth.isLoading);
-      return () => { cancelled = true; };
-    }
-    void apiFetch("/api/safenet/auth/session")
-      .then(async (response) => {
-        const result = await response.json().catch(() => ({}));
-        if (!response.ok || typeof result.userId !== "string") {
-          throw new Error(result.message || "SafeNet could not link this account.");
-        }
-        if (!cancelled) setCanonicalUserId(result.userId);
-      })
-      .catch((error: unknown) => {
-        if (!cancelled) setLinkError(error instanceof Error ? error.message : "SafeNet could not link this account.");
-      })
-      .finally(() => {
-        if (!cancelled) setIdentityLoaded(true);
-      });
-    return () => { cancelled = true; };
-  }, [isAuthenticated, isLoading, legacyAuth.isLoading]);
-
-  const value = useMemo<SafeNetAuthState>(() => {
-    const authUser = session?.user;
-    const legacyUser = legacyAuth.user;
-    const userId = isAuthenticated
-      ? canonicalUserId ?? authUser?.id ?? legacyUser?.sub ?? null
-      : null;
-    const fullName = (authUser?.name ?? legacyUser?.name)?.trim().split(/\s+/) ?? [];
-    return {
-      isLoaded: !isLoading && !legacyAuth.isLoading && identityLoaded,
-      isSignedIn: isAuthenticated && Boolean(userId) && !linkError,
-      userId,
-      user: userId ? {
-        id: userId,
-        email: authUser?.email ?? legacyUser?.email ?? null,
-        firstName: legacyUser?.given_name ?? fullName[0] ?? null,
-        lastName: legacyUser?.family_name ?? (fullName.slice(1).join(" ") || null),
-      } : null,
-      error: linkError,
-      signOut: async () => {
-        if (authUser) await betterAuthClient.signOut();
-        if (nativeToken) {
-          await apiFetch("/api/auth/sign-out", { method: "POST" }).catch(() => undefined);
-          await removeNativeAuthValue("better_auth_token");
-          setNativeToken(null);
-        }
-        if (legacyAuth.isAuthenticated) {
-          const basePath = import.meta.env.BASE_URL.replace(/\/$/, "");
-          await legacyAuth.logout({ logoutParams: { returnTo: `${window.location.origin}${basePath}/` } });
-        }
-      },
-    };
-  }, [session, legacyAuth, nativeToken, canonicalUserId, identityLoaded, isAuthenticated, isLoading, linkError]);
+  const value = useMemo<SafeNetAuthState>(() => ({
+    isLoaded,
+    isSignedIn: Boolean(user),
+    userId: user?.id ?? null,
+    user,
+    error,
+    signOut: async () => {
+      await apiFetch("/api/google-auth/sign-out", { method: "POST" }).catch(() => undefined);
+      if (isNativeAndroid()) await removeNativeAuthValue(NATIVE_SESSION_KEY);
+      setNativeToken(null);
+      setUser(null);
+      setError(null);
+    },
+  }), [error, isLoaded, nativeToken, user]);
 
   return <SafeNetAuthContext.Provider value={value}>{children}</SafeNetAuthContext.Provider>;
 }
@@ -125,4 +95,3 @@ export function useSafeNetUser() {
   const { isLoaded, isSignedIn, user } = useSafeNetAuth();
   return { isLoaded, isSignedIn, user };
 }
-

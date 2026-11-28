@@ -32,6 +32,7 @@ import {
   reportCall,
 } from "./call-reputation";
 import { getRequestUserEmail, getRequestUserId, requireAuth } from "./auth";
+import { registerGoogleAuthRoutes } from "./google-auth";
 import {
   createAppLockRecoveryHandoff,
   exchangeAppLockRecoveryHandoff,
@@ -143,6 +144,7 @@ export async function registerRoutes(
 ): Promise<Server> {
   const storage = routeStorage ?? defaultStorage;
   const getCustomDnsBlocklists = options.getCustomDnsBlocklists ?? getCustomDnsBlocklistsForFirewall;
+  registerGoogleAuthRoutes(app);
   app.get("/api/safenet/auth/session", requireAuth, (req, res) => {
     const userId = getRequestUserId(req);
     if (!userId) {

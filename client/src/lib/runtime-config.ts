@@ -1,16 +1,15 @@
 export type SafeNetRuntimeConfig = {
-  auth0Domain: string;
-  auth0ClientId: string;
-  auth0Audience: string;
+  googleClientId: string;
+  auth0Domain?: string;
+  auth0ClientId?: string;
+  auth0Audience?: string;
   googleEnabled?: boolean;
 };
 
 export type RuntimeConfigEnvironment = {
   DEV: boolean;
   VITE_API_URL?: string;
-  VITE_AUTH0_DOMAIN?: string;
-  VITE_AUTH0_CLIENT_ID?: string;
-  VITE_AUTH0_AUDIENCE?: string;
+  VITE_GOOGLE_CLIENT_ID?: string;
 };
 
 declare global {
@@ -26,16 +25,8 @@ function clean(value?: string) {
   return value?.trim() || "";
 }
 
-function cleanAuth0Domain(value?: string) {
-  return clean(value).replace(/^https?:\/\//i, "").replace(/\/+$/, "");
-}
-
 function isComplete(config: RuntimeConfigResponse): config is SafeNetRuntimeConfig {
-  return Boolean(
-    clean(config.auth0Domain)
-      && clean(config.auth0ClientId)
-      && clean(config.auth0Audience),
-  );
+  return Boolean(clean(config.googleClientId));
 }
 
 export async function loadSafeNetRuntimeConfig(
@@ -46,9 +37,7 @@ export async function loadSafeNetRuntimeConfig(
   },
 ): Promise<SafeNetRuntimeConfig> {
   const staticConfig: RuntimeConfigResponse = {
-    auth0Domain: cleanAuth0Domain(environment.VITE_AUTH0_DOMAIN),
-    auth0ClientId: clean(environment.VITE_AUTH0_CLIENT_ID),
-    auth0Audience: clean(environment.VITE_AUTH0_AUDIENCE),
+    googleClientId: clean(environment.VITE_GOOGLE_CLIENT_ID),
   };
   if (isComplete(staticConfig)) return staticConfig;
 
@@ -82,12 +71,7 @@ export async function loadSafeNetRuntimeConfig(
     throw new Error("SafeNet returned invalid public authentication settings.");
   }
 
-  const config = {
-    auth0Domain: staticConfig.auth0Domain || cleanAuth0Domain(remoteConfig.auth0Domain),
-    auth0ClientId: staticConfig.auth0ClientId || clean(remoteConfig.auth0ClientId),
-    auth0Audience: staticConfig.auth0Audience || clean(remoteConfig.auth0Audience),
-    googleEnabled: remoteConfig.googleEnabled === true,
-  };
+  const config = { googleClientId: staticConfig.googleClientId || clean(remoteConfig.googleClientId) };
   if (!isComplete(config)) {
     throw new Error("SafeNet's public authentication settings are incomplete.");
   }

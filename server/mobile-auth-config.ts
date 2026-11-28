@@ -6,20 +6,11 @@ export function createPublicMobileAuthConfig(
   env: MobileAuthConfigEnvironment,
   _apiOrigin: string,
 ) {
-  const auth0Domain = (env.AUTH0_DOMAIN ?? env.VITE_AUTH0_DOMAIN)?.trim()
-    .replace(/^https?:\/\//i, "").replace(/\/+$/, "") ?? "";
-  const auth0ClientId = (env.AUTH0_CLIENT_ID ?? env.VITE_AUTH0_CLIENT_ID)?.trim() ?? "";
-  const auth0Audience = (env.AUTH0_AUDIENCE ?? env.VITE_AUTH0_AUDIENCE)?.trim() ?? "";
-
-  if (!auth0Domain || !auth0ClientId || !auth0Audience) {
-    return null;
-  }
+  const googleClientId = (env.GOOGLE_WEB_CLIENT_ID ?? env.GOOGLE_CLIENT_ID)?.trim() ?? "";
+  if (!googleClientId) return null;
 
   return {
-    auth0Domain,
-    auth0ClientId,
-    auth0Audience,
-    googleEnabled: Boolean(env.GOOGLE_CLIENT_ID?.trim() && env.GOOGLE_CLIENT_SECRET?.trim()),
+    googleClientId,
   };
 }
 

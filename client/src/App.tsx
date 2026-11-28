@@ -1,8 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Switch, Route, useLocation, Router as WouterRouter } from "wouter";
-import { App as CapacitorApp } from "@capacitor/app";
-import { Capacitor, type PluginListenerHandle } from "@capacitor/core";
-import { Auth0Provider, useAuth0 } from "@auth0/auth0-react";
+import { Capacitor } from "@capacitor/core";
 import { queryClient } from "./lib/queryClient";
 import { SafeNetAuthProvider, useSafeNetAuth } from "./lib/safenet-auth";
 import { QueryClientProvider, useQueryClient } from "@tanstack/react-query";
@@ -19,9 +17,8 @@ import { PullToRefresh } from "@/components/PullToRefresh";
 import { ArrowLeft } from "lucide-react";
 import { useCallback } from "react";
 import { apiFetch } from "./lib/api";
-import { Browser } from "@capacitor/browser";
-import { betterAuthClient } from "./lib/better-auth-client";
-import { isNativeAndroid, removeNativeAuthValue, setNativeAuthValue, getNativeAuthValue } from "./lib/native-auth-storage";
+import { isNativeAndroid, setNativeAuthValue } from "./lib/native-auth-storage";
+import { getNativeGoogleIdToken } from "./lib/google-sign-in";
 
 // Pages
 import Dashboard from "@/pages/Dashboard";
@@ -40,54 +37,7 @@ import NotFound from "@/pages/not-found";
 const basePath = import.meta.env.BASE_URL.replace(/\/$/, "");
 const APP_LOCK_RETURN_URI = "safenet://app-lock/recovery";
 const runtimeConfig = window.__SAFENET_RUNTIME_CONFIG__;
-const auth0Domain = runtimeConfig?.auth0Domain ?? "";
-const auth0ClientId = runtimeConfig?.auth0ClientId ?? "";
-const auth0Audience = runtimeConfig?.auth0Audience ?? "";
-const auth0RedirectUri = Capacitor.getPlatform() === "android"
-  ? "safenet://auth/callback"
-  : `${window.location.origin}${basePath}/auth/callback`;
-
-function base64Url(value: ArrayBuffer) {
-  const binary = Array.from(new Uint8Array(value), (byte) => String.fromCharCode(byte)).join("");
-  return btoa(binary)
-    .replaceAll("+", "-")
-    .replaceAll("/", "_")
-    .replace(/=+$/, "");
-}
-
-async function startAndroidBetterAuth(returnTo = "/") {
-  const random = crypto.getRandomValues(new Uint8Array(64));
-  const verifier = base64Url(random.buffer);
-  const state = base64Url(crypto.getRandomValues(new Uint8Array(32)).buffer);
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier));
-  const codeChallenge = base64Url(digest);
-  const response = await apiFetch("/api/mobile-auth/start", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ state, codeChallenge, returnTo }),
-  });
-  const result = await response.json().catch(() => ({}));
-  if (!response.ok || typeof result.browserUrl !== "string" || typeof result.challengeId !== "string") {
-    throw new Error(result.message || "SafeNet could not start secure Android sign-in.");
-  }
-  await setNativeAuthValue("pkce_state", state);
-  await setNativeAuthValue("pkce_verifier", verifier);
-  await setNativeAuthValue("mobile_auth_challenge", result.challengeId);
-  await Browser.open({ url: result.browserUrl });
-}
-
-function mobileFinishUrl(id: string, state: string) {
-  const url = new URL("/api/mobile-auth/finish", window.location.origin);
-  url.searchParams.set("id", id);
-  url.searchParams.set("state", state);
-  return url.toString();
-}
-
-function stripBase(path: string) {
-  return basePath && path.startsWith(basePath)
-    ? path.slice(basePath.length) || "/"
-    : path;
-}
+const googleClientId = runtimeConfig?.googleClientId ?? "";
 
 function getSafeAuthRedirect(search: string) {
   const requestedRedirect = new URLSearchParams(search).get("redirect_url");
@@ -106,12 +56,6 @@ function getSafeAuthRedirect(search: string) {
   } catch {
     return undefined;
   }
-}
-
-function authPathWithRedirect(path: string, redirectUrl?: string) {
-  return redirectUrl
-    ? `${path}?redirect_url=${encodeURIComponent(redirectUrl)}`
-    : path;
 }
 
 function MainLayout() {
@@ -185,93 +129,91 @@ function AuthBackButton({
 
 function SignInPage() {
   const [, setLocation] = useLocation();
-  const { loginWithRedirect } = useAuth0();
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
   const [isWorking, setIsWorking] = useState(false);
   const [error, setError] = useState("");
-  const [resetMessage, setResetMessage] = useState("");
+  const googleButton = useRef<HTMLDivElement>(null);
   const searchParams = new URLSearchParams(window.location.search);
   const redirectUrl = getSafeAuthRedirect(window.location.search);
   const isAndroidNative = Capacitor.getPlatform() === "android";
   const recoveryNonce = searchParams.get("recovery_nonce") || "";
   const recoveryReturnUri = searchParams.get("return_uri") || "";
-  const mobileAuthId = searchParams.get("mobile_auth_id") || "";
-  const mobileAuthState = searchParams.get("state") || "";
-  const finishUrl = /^[0-9a-f-]{36}$/i.test(mobileAuthId) &&
-    /^[A-Za-z0-9_-]{32,128}$/.test(mobileAuthState)
-      ? mobileFinishUrl(mobileAuthId, mobileAuthState)
-      : "";
   const isRecovery = /^[A-Za-z0-9_-]{32,128}$/.test(recoveryNonce) &&
     recoveryReturnUri === APP_LOCK_RETURN_URI;
   const returnTo = isRecovery
     ? `${basePath}/sign-in/app-lock-recovery-complete?recovery_nonce=${encodeURIComponent(recoveryNonce)}&return_uri=${encodeURIComponent(APP_LOCK_RETURN_URI)}`
     : redirectUrl || `${basePath}/`;
 
-  const signInWithGoogle = async () => {
-    if (isAndroidNative) {
-      setError("Android sign-in is being connected. Use web sign-in for now.");
-      return;
-    }
+  const completeGoogleLogin = async (credential: string, native = false) => {
     setIsWorking(true);
     setError("");
     try {
-      const result = await betterAuthClient.signIn.social({
-        provider: "google",
-        callbackURL: finishUrl || returnTo,
+      const response = await apiFetch("/api/google-auth/session", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ idToken: credential, native }),
       });
-      if (result.error) throw new Error(result.error.message || "Google sign-in could not start.");
-      if (result.data?.url) window.location.assign(result.data.url);
-    } catch (authError) {
-      setIsWorking(false);
-      setError(authError instanceof Error ? authError.message : "Google sign-in could not start.");
-    }
-  };
-
-  const signInWithEmail = async (event: React.FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    setIsWorking(true);
-    setError("");
-    try {
-      if (isAndroidNative) {
-        await startAndroidBetterAuth(returnTo);
-        return;
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.message || "Google sign-in could not complete.");
+      if (native) {
+        if (typeof result.sessionToken !== "string") throw new Error("SafeNet could not start your session.");
+        await setNativeAuthValue("safenet_session_token", result.sessionToken);
       }
-      const result = await betterAuthClient.signIn.email({
-        email: email.trim(),
-        password,
-      });
-      if (result.error) throw new Error(result.error.message || "Email sign-in could not complete.");
-      if (finishUrl) window.location.assign(finishUrl);
-      else setLocation(returnTo);
+      window.location.assign(returnTo);
     } catch (authError) {
-      setError(authError instanceof Error ? authError.message : "Email sign-in could not complete.");
-    } finally {
+      setError(authError instanceof Error ? authError.message : "Google sign-in could not complete.");
       setIsWorking(false);
     }
   };
 
-  const sendPasswordReset = async () => {
-    if (!email.trim()) {
-      setError("Enter your email address first.");
-      return;
-    }
+  const signInWithNativeGoogle = async () => {
     setIsWorking(true);
     setError("");
-    setResetMessage("");
     try {
-      const result = await betterAuthClient.requestPasswordReset({
-        email: email.trim(),
-        redirectTo: `${window.location.origin}${basePath}/reset-password`,
-      });
-      if (result.error) throw new Error(result.error.message || "Password recovery could not start.");
-      setResetMessage("If the account exists, recovery instructions will be sent.");
-    } catch (resetError) {
-      setError(resetError instanceof Error ? resetError.message : "Password reset could not start.");
-    } finally {
+      const idToken = await getNativeGoogleIdToken(googleClientId);
+      await completeGoogleLogin(idToken, true);
+    } catch (authError) {
+      setError(authError instanceof Error ? authError.message : "Google sign-in could not complete.");
       setIsWorking(false);
     }
   };
+
+  useEffect(() => {
+    if (isAndroidNative || !googleButton.current || !googleClientId) return;
+    let cancelled = false;
+    const initializeGoogle = () => {
+      const google = (window as Window & {
+        google?: { accounts?: { id?: {
+          initialize: (options: { client_id: string; callback: (response: { credential: string }) => void }) => void;
+          renderButton: (element: HTMLElement, options: { type: string; theme: string; size: string; text: string; shape: string; width: number }) => void;
+        } } };
+      }).google?.accounts?.id;
+      if (!google || !googleButton.current || cancelled) return;
+      google.initialize({ client_id: googleClientId, callback: ({ credential }) => void completeGoogleLogin(credential) });
+      google.renderButton(googleButton.current, {
+        type: "standard",
+        theme: "filled_black",
+        size: "large",
+        text: "continue_with",
+        shape: "pill",
+        width: 392,
+      });
+    };
+    const existingScript = document.querySelector<HTMLScriptElement>("script[data-safenet-google-identity]");
+    if (existingScript) {
+      if ((window as Window & { google?: unknown }).google) initializeGoogle();
+      else existingScript.addEventListener("load", initializeGoogle, { once: true });
+    } else {
+      const script = document.createElement("script");
+      script.src = "https://accounts.google.com/gsi/client";
+      script.async = true;
+      script.defer = true;
+      script.dataset.safenetGoogleIdentity = "true";
+      script.onload = initializeGoogle;
+      script.onerror = () => setError("Google sign-in could not load. Check your connection and try again.");
+      document.head.appendChild(script);
+    }
+    return () => { cancelled = true; };
+  }, [isAndroidNative, returnTo, setLocation]);
 
   return (
     <div className="flex min-h-[100dvh] items-center justify-center bg-background px-4 py-8">
@@ -282,106 +224,23 @@ function SignInPage() {
         />
         <h1 className="mb-2 text-2xl font-bold text-white">Welcome back</h1>
         <p className="mb-6 text-sm text-slate-300">Sign in to manage your SafeNet account.</p>
-        {!isAndroidNative && runtimeConfig?.googleEnabled ? <button
-          type="button"
-          onClick={() => void signInWithGoogle()}
-          disabled={isWorking}
-          className="mb-5 w-full rounded-xl border border-slate-700 bg-slate-800 px-4 py-3 text-sm font-semibold text-white transition-colors hover:border-primary/50 hover:bg-slate-700 disabled:opacity-60"
-        >
-          Continue with Google
-        </button> : null}
-        <div className="mb-5 flex items-center gap-3 text-xs text-slate-500">
-          <span className="h-px flex-1 bg-slate-700" />
-          <span>OR USE EMAIL</span>
-          <span className="h-px flex-1 bg-slate-700" />
-        </div>
-        <form onSubmit={(event) => void signInWithEmail(event)} className="space-y-4">
-          <label className="block text-sm text-slate-200">
-            Email
-            <input
-              type="email"
-              autoComplete="email"
-              required
-              value={email}
-              onChange={(event) => setEmail(event.target.value)}
-              className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-800 px-3 py-2 text-white"
-            />
-          </label>
-          {!isAndroidNative ? <label className="block text-sm text-slate-200">
-            Password
-            <input
-              type="password"
-              autoComplete="current-password"
-              required
-              value={password}
-              onChange={(event) => setPassword(event.target.value)}
-              className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-800 px-3 py-2 text-white"
-            />
-          </label> : null}
-          {error ? <p role="alert" className="text-sm text-red-300">{error}</p> : null}
+        {isAndroidNative ? (
           <button
-            type="submit"
-            disabled={isWorking}
-            className="w-full rounded-xl bg-red-600 px-4 py-3 text-sm font-semibold text-white transition-colors hover:bg-red-500 disabled:opacity-60"
+            type="button"
+            onClick={() => void signInWithNativeGoogle()}
+            disabled={isWorking || !googleClientId}
+            className="w-full rounded-xl border border-slate-700 bg-white px-4 py-3 text-sm font-semibold text-slate-900 disabled:opacity-60"
           >
-            {isWorking ? "Signing in…" : isAndroidNative ? "Continue securely" : "Sign in with email"}
+            {isWorking ? "Signing in…" : "Continue with Google"}
           </button>
-        </form>
-        <button
-          type="button"
-          onClick={() => void sendPasswordReset()}
-          disabled={isWorking}
-          className="mt-4 w-full text-sm text-slate-300 hover:text-white disabled:opacity-60"
-        >
-          Forgot password?
-        </button>
-        <button
-          type="button"
-          onClick={() => void loginWithRedirect({
-            appState: { returnTo },
-            authorizationParams: { audience: auth0Audience, redirect_uri: auth0RedirectUri },
-            ...(isAndroidNative ? { openUrl: async (url: string) => { await Browser.open({ url }); } } : {}),
-          })}
-          className="mt-3 w-full text-xs text-slate-500 underline"
-        >
-          Use existing Auth0 sign-in during the transition
-        </button>
-        {resetMessage ? <p role="status" className="mt-2 text-sm text-emerald-300">{resetMessage}</p> : null}
-        <button
-          type="button"
-          onClick={() => setLocation(finishUrl
-            ? `${basePath}/sign-up?mobile_auth_id=${encodeURIComponent(mobileAuthId)}&state=${encodeURIComponent(mobileAuthState)}`
-            : authPathWithRedirect(`${basePath}/sign-up`, redirectUrl))}
-          className="mt-4 w-full text-sm text-red-300 hover:text-red-200"
-        >
-          Create a SafeNet account
-        </button>
-      </div>
-    </div>
-  );
-}
-
-function Auth0CallbackPage() {
-  const [, setLocation] = useLocation();
-  const { isLoading, isAuthenticated } = useAuth0();
-  const [error, setError] = useState("");
-
-  useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    const providerError = params.get("error_description") || params.get("error");
-    if (providerError) {
-      setError(providerError);
-      return;
-    }
-    if (!isLoading && isAuthenticated) setLocation(`${basePath}/`);
-  }, [isAuthenticated, isLoading, setLocation]);
-
-  return (
-    <div className="flex min-h-[100dvh] items-center justify-center bg-background px-4 py-8">
-      <div className="w-full max-w-md rounded-2xl border border-primary/20 bg-slate-900/90 p-6 text-center text-slate-200">
-        <h1 className="text-xl font-semibold">Completing secure sign-in</h1>
-        <p className="mt-3 text-sm">{error || "Please wait while SafeNet verifies your account…"}</p>
-        {error ? <button className="mt-5 text-red-300" onClick={() => setLocation(`${basePath}/sign-in`)}>Return to sign in</button> : null}
+        ) : (
+          <>
+            <div ref={googleButton} className="flex min-h-11 justify-center" />
+            {isWorking ? <p role="status" className="mt-3 text-center text-sm text-slate-300">Signing in…</p> : null}
+          </>
+        )}
+        {error ? <p role="alert" className="mt-4 text-sm text-red-300">{error}</p> : null}
+        <p className="mt-5 text-center text-xs text-slate-400">New SafeNet accounts are created when you sign in with Google.</p>
       </div>
     </div>
   );
@@ -462,157 +321,12 @@ function AppLockRecoveryCompletePage() {
   );
 }
 
-function SignInSsoCallbackPage() {
-  return <Auth0CallbackPage />;
-}
-
 function SignUpPage() {
-  const [, setLocation] = useLocation();
-  const { loginWithRedirect } = useAuth0();
-  const [name, setName] = useState("");
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
-  const [message, setMessage] = useState("");
-  const [error, setError] = useState("");
-  const [isWorking, setIsWorking] = useState(false);
-  const searchParams = new URLSearchParams(window.location.search);
-  const redirectUrl = getSafeAuthRedirect(window.location.search);
-  const isAndroidNative = Capacitor.getPlatform() === "android";
-  const mobileAuthId = searchParams.get("mobile_auth_id") || "";
-  const mobileAuthState = searchParams.get("state") || "";
-  const finishUrl = /^[0-9a-f-]{36}$/i.test(mobileAuthId) &&
-    /^[A-Za-z0-9_-]{32,128}$/.test(mobileAuthState)
-      ? mobileFinishUrl(mobileAuthId, mobileAuthState)
-      : "";
-
-  const submit = async () => {
-    setIsWorking(true);
-    setError("");
-    try {
-      if (isAndroidNative) {
-        await loginWithRedirect({
-          appState: { returnTo: redirectUrl || "/" },
-          authorizationParams: {
-            audience: auth0Audience,
-            screen_hint: "signup",
-            redirect_uri: auth0RedirectUri,
-          },
-          openUrl: async (url: string) => { await Browser.open({ url }); },
-        });
-        return;
-      }
-      const result = await betterAuthClient.signUp.email({
-        name: name.trim(),
-        email: email.trim(),
-        password,
-        callbackURL: finishUrl || redirectUrl || `${basePath}/`,
-      });
-      if (result.error) throw new Error(result.error.message || "Account creation could not complete.");
-      setMessage("Check your email to verify your SafeNet account before signing in.");
-    } catch (signupError) {
-      setError(signupError instanceof Error ? signupError.message : "Account creation could not complete.");
-    } finally {
-      setIsWorking(false);
-    }
-  };
-
-  return (
-    <div className="flex min-h-[100dvh] items-center justify-center bg-background px-4 py-8">
-      <div className="w-full max-w-[440px] rounded-2xl border border-primary/20 bg-slate-900/90 p-6">
-        <AuthBackButton
-          label="Back to SafeNet sign-in"
-          onClick={() => setLocation(finishUrl
-            ? `${basePath}/sign-in?mobile_auth_id=${encodeURIComponent(mobileAuthId)}&state=${encodeURIComponent(mobileAuthState)}&redirect_url=${encodeURIComponent(redirectUrl || "/")}`
-            : authPathWithRedirect(`${basePath}/sign-in`, redirectUrl))}
-        />
-        <h1 className="mb-5 text-2xl font-bold text-white">Create your SafeNet account</h1>
-        {isAndroidNative ? (
-          <div className="space-y-4">
-            <p className="text-sm text-slate-300">
-              Android account creation still uses SafeNet’s existing secure browser sign-in while the Better Auth handoff is being completed.
-            </p>
-            <button
-              type="button"
-              onClick={() => void submit()}
-              disabled={isWorking}
-              className="w-full rounded-xl bg-red-600 px-4 py-3 text-sm font-semibold text-white disabled:opacity-60"
-            >
-              Continue in secure browser
-            </button>
-          </div>
-        ) : <div className="space-y-4">
-          {message ? <p role="status" className="text-sm text-emerald-300">{message}</p> : null}
-          {error ? <p role="alert" className="text-sm text-red-300">{error}</p> : null}
-          <label className="block text-sm text-slate-200">
-            Name
-            <input value={name} onChange={(event) => setName(event.target.value)} required className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-800 px-3 py-2 text-white" />
-          </label>
-          <label className="block text-sm text-slate-200">
-            Email
-            <input type="email" autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} required className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-800 px-3 py-2 text-white" />
-          </label>
-          <label className="block text-sm text-slate-200">
-            Password
-            <input type="password" autoComplete="new-password" value={password} onChange={(event) => setPassword(event.target.value)} required minLength={8} className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-800 px-3 py-2 text-white" />
-          </label>
-          <button
-            type="button"
-            onClick={() => void submit()}
-            disabled={isWorking}
-            className="w-full rounded-xl bg-red-600 px-4 py-3 text-sm font-semibold text-white disabled:opacity-60"
-          >
-            {isWorking ? "Creating account…" : "Create account"}
-          </button>
-        </div>}
-      </div>
-    </div>
-  );
+  return <SignInPage />;
 }
 
 function ResetPasswordPage() {
-  const [, setLocation] = useLocation();
-  const [password, setPassword] = useState("");
-  const [message, setMessage] = useState("");
-  const [error, setError] = useState("");
-  const [isWorking, setIsWorking] = useState(false);
-  const token = new URLSearchParams(window.location.search).get("token") || "";
-
-  const submit = async () => {
-    setIsWorking(true);
-    setError("");
-    setMessage("");
-    try {
-      if (!token) throw new Error("This password reset link is missing or expired.");
-      const result = await betterAuthClient.resetPassword({ newPassword: password, token });
-      if (result.error) throw new Error(result.error.message || "Password could not be reset.");
-      setMessage("Your password was updated. You can now sign in.");
-    } catch (resetError) {
-      setError(resetError instanceof Error ? resetError.message : "Password could not be reset.");
-    } finally {
-      setIsWorking(false);
-    }
-  };
-
-  return (
-    <div className="flex min-h-[100dvh] items-center justify-center bg-background px-4 py-8">
-      <div className="w-full max-w-[440px] rounded-2xl border border-primary/20 bg-slate-900/90 p-6">
-        <h1 className="mb-3 text-2xl font-bold text-white">Password recovery</h1>
-        <p className="text-sm text-slate-300">Choose a new password for your SafeNet account.</p>
-        {message ? <p role="status" className="mt-3 text-sm text-emerald-300">{message}</p> : null}
-        {error ? <p role="alert" className="mt-3 text-sm text-red-300">{error}</p> : null}
-        <label className="mt-4 block text-sm text-slate-200">
-          New password
-          <input type="password" autoComplete="new-password" minLength={8} required value={password} onChange={(event) => setPassword(event.target.value)} className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-800 px-3 py-2 text-white" />
-        </label>
-        <button type="button" onClick={() => void submit()} disabled={isWorking || !token} className="mt-4 w-full rounded-xl bg-red-600 px-4 py-3 text-sm font-semibold text-white disabled:opacity-60">
-          {isWorking ? "Updating…" : "Update password"}
-        </button>
-        <button type="button" onClick={() => setLocation(`${basePath}/sign-in`)} className="mt-4 w-full text-sm text-slate-300">
-          Return to sign in
-        </button>
-      </div>
-    </div>
-  );
+  return <SignInPage />;
 }
 
 function AuthQueryClientCacheInvalidator() {
@@ -630,105 +344,7 @@ function AuthQueryClientCacheInvalidator() {
   return null;
 }
 
-function Auth0NativeCallbackListener() {
-  const [, setLocation] = useLocation();
-  const { handleRedirectCallback } = useAuth0();
-
-  useEffect(() => {
-    if (Capacitor.getPlatform() !== "android") return;
-
-    let disposed = false;
-    let handledCallbackUrl: string | undefined;
-    let listener: PluginListenerHandle | undefined;
-
-    const forwardCallback = async (callbackUrl?: string) => {
-      if (!callbackUrl || callbackUrl === handledCallbackUrl) return;
-      let callback: URL;
-      try {
-        callback = new URL(callbackUrl);
-      } catch {
-        return;
-      }
-      if (
-        callback.protocol !== "safenet:" ||
-        callback.hostname !== "auth" ||
-        callback.pathname !== "/callback"
-      ) return;
-      handledCallbackUrl = callbackUrl;
-      try {
-        const code = callback.searchParams.get("code");
-        const state = callback.searchParams.get("state");
-        if (code && state) {
-          const [expectedState, verifier] = await Promise.all([
-            getNativeAuthValue("pkce_state"),
-            getNativeAuthValue("pkce_verifier"),
-          ]);
-          if (!expectedState || state !== expectedState || !verifier) {
-            throw new Error("The Android sign-in response did not match its request.");
-          }
-          const response = await apiFetch("/api/mobile-auth/exchange", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ code, state, verifier }),
-          });
-          const result = await response.json().catch(() => ({}));
-          if (!response.ok || typeof result.accessToken !== "string") {
-            throw new Error(result.message || "SafeNet could not finish Android sign-in.");
-          }
-          await setNativeAuthValue("better_auth_token", result.accessToken);
-          await Promise.all([
-            removeNativeAuthValue("pkce_state"),
-            removeNativeAuthValue("pkce_verifier"),
-            removeNativeAuthValue("mobile_auth_challenge"),
-          ]);
-          await Browser.close().catch(() => undefined);
-          const returnTo = typeof result.returnTo === "string" &&
-            result.returnTo.startsWith("/") && !result.returnTo.startsWith("//")
-              ? result.returnTo
-              : "/";
-          window.location.replace(returnTo);
-          return;
-        }
-        const result = await handleRedirectCallback(callbackUrl);
-        const requestedReturn = result.appState?.returnTo || "/";
-        const safeReturn = getSafeAuthRedirect(
-          `?redirect_url=${encodeURIComponent(requestedReturn)}`,
-        ) || "/";
-        setLocation(safeReturn);
-      } catch (error) {
-        console.error("Unable to complete the Auth0 Android sign-in callback.", error);
-        setLocation("/sign-in");
-      } finally {
-        void Browser.close().catch(() => undefined);
-      }
-    };
-
-    void CapacitorApp.addListener("appUrlOpen", ({ url }) => {
-      forwardCallback(url);
-    }).then((registeredListener) => {
-      if (disposed) {
-        void registeredListener.remove();
-      } else {
-        listener = registeredListener;
-      }
-    }).catch((error: unknown) => {
-      console.error("Unable to register the Android Auth0 callback listener.", error);
-    });
-
-    void CapacitorApp.getLaunchUrl()
-      .then((launch) => forwardCallback(launch?.url))
-      .catch(() => undefined);
-
-    return () => {
-      disposed = true;
-      void listener?.remove();
-    };
-  }, [handleRedirectCallback, setLocation]);
-
-  return null;
-}
-
-function Auth0ProviderWithRoutes() {
+function AppRoutes() {
   const [, setLocation] = useLocation();
 
   useEffect(() => {
@@ -752,38 +368,24 @@ function Auth0ProviderWithRoutes() {
   }, [setLocation]);
 
   return (
-    <Auth0Provider
-      domain={auth0Domain}
-      clientId={auth0ClientId}
-      cacheLocation="localstorage"
-      useRefreshTokens
-      authorizationParams={{
-        audience: auth0Audience,
-        redirect_uri: auth0RedirectUri,
-        scope: "openid profile email",
-      }}
-      onRedirectCallback={(appState) => setLocation(stripBase(appState?.returnTo || "/"))}
-    >
       <SafeNetAuthProvider>
         <QueryClientProvider client={queryClient}>
-          <Auth0NativeCallbackListener />
           <AuthQueryClientCacheInvalidator />
           <Switch>
             <Route
               path="/sign-in/app-lock-recovery-complete"
               component={AppLockRecoveryCompletePage}
             />
-            <Route path="/auth/callback" component={Auth0CallbackPage} />
-            <Route path="/reset-password" component={ResetPasswordPage} />
-            <Route path="/sign-in/sso-callback" component={SignInSsoCallbackPage} />
+            <Route path="/auth/callback" component={SignInPage} />
+            <Route path="/reset-password" component={SignInPage} />
+            <Route path="/sign-in/sso-callback" component={SignInPage} />
             <Route path="/sign-in/*?" component={SignInPage} />
-            <Route path="/sign-up/*?" component={SignUpPage} />
+            <Route path="/sign-up/*?" component={SignInPage} />
             <Route component={AppContent} />
           </Switch>
           <Toaster />
         </QueryClientProvider>
       </SafeNetAuthProvider>
-    </Auth0Provider>
   );
 }
 
@@ -823,7 +425,7 @@ function App() {
       >
         <NativeStatusBarThemeSync />
         <WouterRouter base={basePath}>
-          <Auth0ProviderWithRoutes />
+          <AppRoutes />
         </WouterRouter>
       </ThemeProvider>
     </Sentry.ErrorBoundary>

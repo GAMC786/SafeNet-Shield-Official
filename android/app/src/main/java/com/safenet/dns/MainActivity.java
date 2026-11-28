@@ -53,6 +53,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(SafeNetLocalVpnPlugin.class);
         registerPlugin(SafeNetSmsPlugin.class);
         registerPlugin(SafeNetAuthStoragePlugin.class);
+        registerPlugin(SafeNetGoogleSignInPlugin.class);
         super.onCreate(savedInstanceState);
 
         Log.i(TAG, "SafeNet activity created");
