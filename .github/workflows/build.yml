@@ -883,12 +883,23 @@ jobs:
         shell: bash
         run: ./scripts/check-android-native-build.sh
 
+      - name: Build development-auth assets for instrumentation compilation
+        run: ./scripts/build-android.sh
+        env:
+          MOBILE_API_URL: ${{ secrets.AUTH_SMOKE_BASE_URL || 'https://safe-net-shield-official.replit.app' }}
+          MOBILE_TEST_BUILD: 'true'
+
       - name: Compile release instrumentation target before signing
         id: android-native-release-instrumentation-compile
         shell: bash
         env:
           ANDROID_NATIVE_BUILD_OUTPUT_DIR: ${{ github.workspace }}/android/app/build/reports/android-native-build/release-instrumentation-preflight
         run: ./scripts/check-android-native-build.sh --release-instrumentation
+
+      - name: Restore production assets after instrumentation compilation
+        run: ./scripts/build-android.sh
+        env:
+          MOBILE_API_URL: ${{ secrets.AUTH_SMOKE_BASE_URL || 'https://safe-net-shield-official.replit.app' }}
 
       - name: Build debug APK
         if: github.event_name != 'workflow_dispatch' && github.event_name != 'schedule' && !startsWith(github.ref, 'refs/tags/v')
@@ -926,6 +937,13 @@ jobs:
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
 
+      - name: Build development-auth assets for signed instrumentation
+        if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch' || github.event_name == 'schedule'
+        run: ./scripts/build-android.sh
+        env:
+          MOBILE_API_URL: ${{ secrets.AUTH_SMOKE_BASE_URL || 'https://safe-net-shield-official.replit.app' }}
+          MOBILE_TEST_BUILD: 'true'
+
       - name: Build release instrumentation APK
         id: android-native-signed-release-instrumentation-compile
         if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch' || github.event_name == 'schedule'
@@ -935,6 +953,22 @@ jobs:
         run: ./scripts/check-android-native-build.sh --signed-release-instrumentation
         env:
           ANDROID_NATIVE_BUILD_OUTPUT_DIR: ${{ github.workspace }}/android/app/build/reports/android-native-build/release-instrumentation-signed
+          ANDROID_KEYSTORE_FILE: ${{ runner.temp }}/safenet-release.keystore
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+
+      - name: Restore production assets after signed instrumentation
+        if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch' || github.event_name == 'schedule'
+        run: ./scripts/build-android.sh
+        env:
+          MOBILE_API_URL: ${{ secrets.AUTH_SMOKE_BASE_URL || 'https://safe-net-shield-official.replit.app' }}
+
+      - name: Rebuild signed release APK with production assets
+        if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch' || github.event_name == 'schedule'
+        working-directory: android
+        run: ./gradlew assembleRelease
+        env:
           ANDROID_KEYSTORE_FILE: ${{ runner.temp }}/safenet-release.keystore
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
