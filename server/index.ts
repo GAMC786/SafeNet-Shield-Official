@@ -27,6 +27,7 @@ declare module "http" {
   }
 }
 
+registerRequestOriginMiddleware(app);
 registerMobileAuthConfigRoute(app);
 app.all("/api/auth/*splat", toNodeHandler(betterAuthInstance));
 app.use(betterAuthSessionMiddleware);
@@ -40,7 +41,6 @@ app.use(
 );
 
 app.use(express.urlencoded({ extended: false }));
-registerRequestOriginMiddleware(app);
 registerMobileAuthRoutes(app);
 registerRevenueCatRoutes(app);
 

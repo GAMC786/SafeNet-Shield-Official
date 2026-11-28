@@ -720,6 +720,13 @@ test("Better Auth powers browser sign-in while Auth0 remains a temporary API fal
   assert.doesNotMatch(serverAuthSource, /supabase|clerk/i);
 });
 
+test("public mobile auth settings receive CORS headers before the route responds", () => {
+  assert.ok(
+    serverIndexSource.indexOf("registerRequestOriginMiddleware(app);")
+      < serverIndexSource.indexOf("registerMobileAuthConfigRoute(app);"),
+  );
+});
+
 test("Android Premium uses anonymous RevenueCat billing without SafeNet sign-in", () => {
   assert.match(billingSource, /Purchases\.configure\(\{ apiKey: REVENUECAT_ANDROID_API_KEY \}\)/);
   assert.match(billingSource, /fetchBilling\("\/api\/billing\/config"/);
