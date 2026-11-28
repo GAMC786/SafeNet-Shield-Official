@@ -48,6 +48,10 @@ const emptyResolver: ResolverForm = {
   secondaryAddress: "",
 };
 
+function ipVersionLabel(ipVersion: ResolverForm["ipVersion"]) {
+  return ipVersion === "ipv4" ? "IPv4" : "IPv6";
+}
+
 function resolverTypeLabel(type: DnsServer["type"]) {
   return type === "doh" ? "DNS over HTTPS" : type === "dot" ? "DNS over TLS" : type === "sdns" ? "SDNS stamp" : "Plain DNS";
 }
@@ -64,13 +68,37 @@ function plainIpPresetFor(preset: DnsResolverPreset, ipVersion: ResolverForm["ip
   if (!addresses) return null;
 
   return {
-    name: `${preset.name} (${ipVersion.toUpperCase()})`,
+    name: `${preset.name} (${ipVersionLabel(ipVersion)})`,
     type: "plain",
     ipVersion,
     primaryAddress: addresses.primaryAddress,
     secondaryAddress: addresses.secondaryAddress,
-    description: `Plain, unencrypted ${ipVersion.toUpperCase()} DNS. The provider applies its family filter.`,
+    description: preset.name === "NextDNS"
+      ? `Plain, unencrypted ${ipVersionLabel(ipVersion)} DNS. Set your linked IP in NextDNS to apply your profile.`
+      : `Plain, unencrypted ${ipVersionLabel(ipVersion)} DNS. The provider applies its family filter.`,
   };
+}
+
+const legacyPresetNames: Record<string, string> = {
+  NextDNS: "NextDNS (TLS)",
+  "AdGuard DNS (Family)": "AdGuard DNS (Family · TLS)",
+  "Control D (Family)": "Control D (Family · TLS)",
+};
+
+function presetNameMatches(name: string, presetName: string) {
+  const namesToMatch = new Set([
+    presetName,
+    presetName.replace(/\(IPv([46])\)$/, "(IPV$1)"),
+  ]);
+  for (const [currentName, legacyName] of Object.entries(legacyPresetNames)) {
+    if (presetName.startsWith(currentName)) {
+      namesToMatch.add(presetName.replace(currentName, legacyName));
+      namesToMatch.add(
+        presetName.replace(/\(IPv([46])\)$/, "(IPV$1)").replace(currentName, legacyName),
+      );
+    }
+  }
+  return namesToMatch.has(name);
 }
 
 function isValidResolverAddress(
@@ -320,23 +348,21 @@ export default function DnsSettings() {
           </div>
           <div className="grid gap-3 lg:grid-cols-3">
             {resolverPresets.map((preset) => {
-              const isAdded = servers?.some((server) => server.name === preset.name) ?? false;
+              const isAdded = servers?.some((server) => presetNameMatches(server.name, preset.name)) ?? false;
               const ipPresets = (["ipv4", "ipv6"] as const)
                 .map((ipVersion) => plainIpPresetFor(preset, ipVersion))
                 .filter((variant): variant is DnsResolverPreset => variant !== null);
               const isPlainPreset = preset.type === "plain";
+              const hidesTlsLabel = ["NextDNS", "AdGuard DNS (Family)", "Control D (Family)"].includes(preset.name);
               const primaryOptionLabel = isPlainPreset
-                ? preset.ipVersion.toUpperCase()
+                ? ipVersionLabel(preset.ipVersion)
                 : preset.type === "dot"
-                  ? "TLS"
+                  ? hidesTlsLabel ? "Encrypted" : "TLS"
                   : "DoH";
               return (
                 <div key={preset.name} className="flex flex-col justify-between gap-3 rounded-lg border border-white/10 bg-black/20 p-3">
                   <div>
-                    <div className="flex items-center justify-between gap-2">
-                      <h4 className="text-sm font-semibold text-white">{preset.name}</h4>
-                      <Badge variant="outline" className="shrink-0 text-[10px]">{resolverTypeLabel(preset.type)}</Badge>
-                    </div>
+                    <h4 className="text-sm font-semibold text-white">{preset.name}</h4>
                     <p className="mt-1 text-xs leading-5 text-muted-foreground">{preset.description}</p>
                   </div>
                   <div className="space-y-2">
@@ -357,7 +383,7 @@ export default function DnsSettings() {
                       <>
                         <div className="grid grid-cols-2 gap-2">
                           {ipPresets.map((variant) => {
-                            const variantAdded = servers?.some((server) => server.name === variant.name) ?? false;
+                            const variantAdded = servers?.some((server) => presetNameMatches(server.name, variant.name)) ?? false;
                             return (
                               <Button
                                 key={variant.name}
@@ -370,7 +396,7 @@ export default function DnsSettings() {
                               >
                                 {variantAdded
                                   ? <><CheckCircle className="mr-1 h-4 w-4" /> Added</>
-                                  : <><Plus className="mr-1 h-4 w-4" /> Add {variant.ipVersion.toUpperCase()}</>}
+                                  : <><Plus className="mr-1 h-4 w-4" /> Add {ipVersionLabel(variant.ipVersion)}</>}
                               </Button>
                             );
                           })}

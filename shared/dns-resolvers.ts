@@ -83,8 +83,8 @@ export type DnsResolverIpVariant = {
 
 /**
  * Fixed family-safe resolver configurations that can be activated by SafeNet.
- * NextDNS is intentionally not included: its family policy is stored in a
- * user-specific profile and requires a profile URL rather than a shared IP.
+ * NextDNS is listed separately because its profile-specific encrypted hostname
+ * and linked-IP behavior require different setup guidance.
  */
 export const DNS_FAMILY_RESOLVER_PRESETS: readonly DnsResolverPreset[] = [
   {
@@ -96,20 +96,20 @@ export const DNS_FAMILY_RESOLVER_PRESETS: readonly DnsResolverPreset[] = [
     description: "Blocks malware, phishing, and adult content. Cloudflare applies filtering while DNS stays encrypted.",
   },
   {
-    name: "AdGuard DNS (Family · TLS)",
+    name: "AdGuard DNS (Family)",
     type: "dot",
     ipVersion: "ipv4",
     primaryAddress: "family.adguard-dns.com",
     secondaryAddress: null,
-    description: "The same family filters over DNS-over-TLS for Android Private DNS.",
+    description: "The same family filters over encrypted DNS for Android Private DNS.",
   },
   {
-    name: "Control D (Family · TLS)",
+    name: "Control D (Family)",
     type: "dot",
     ipVersion: "ipv4",
     primaryAddress: "family.freedns.controld.com",
     secondaryAddress: null,
-    description: "The free Family Friendly resolver over DNS-over-TLS for Android Private DNS.",
+    description: "The free Family Friendly resolver over encrypted DNS for Android Private DNS.",
   },
   {
     name: "CleanBrowsing (Family Filter)",
@@ -132,8 +132,8 @@ export const DNS_FAMILY_RESOLVER_PRESETS: readonly DnsResolverPreset[] = [
 /**
  * Plain-DNS address variants for popular family-safe providers.
  * Keep these separate from the encrypted hostname presets so the UI can label
- * the transport change clearly. NextDNS is omitted because its IP setup is
- * profile-specific.
+ * the transport change clearly. NextDNS's plain IP setup uses its linked IP
+ * feature to select profile-specific settings.
  */
 export const DNS_FAMILY_RESOLVER_IP_VARIANTS: Readonly<
   Record<string, Partial<Record<"ipv4" | "ipv6", DnsResolverIpVariant>>>
@@ -148,7 +148,7 @@ export const DNS_FAMILY_RESOLVER_IP_VARIANTS: Readonly<
       secondaryAddress: "2606:4700:4700::1003",
     },
   },
-  "AdGuard DNS (Family · TLS)": {
+  "AdGuard DNS (Family)": {
     ipv4: {
       primaryAddress: "94.140.14.15",
       secondaryAddress: "94.140.15.16",
@@ -158,7 +158,7 @@ export const DNS_FAMILY_RESOLVER_IP_VARIANTS: Readonly<
       secondaryAddress: "2a10:50c0::bad2:ff",
     },
   },
-  "Control D (Family · TLS)": {
+  "Control D (Family)": {
     ipv4: {
       primaryAddress: "76.76.2.4",
       secondaryAddress: "76.76.10.4",
@@ -176,6 +176,16 @@ export const DNS_FAMILY_RESOLVER_IP_VARIANTS: Readonly<
     ipv6: {
       primaryAddress: "2a0d:2a00:1::",
       secondaryAddress: "2a0d:2a00:2::",
+    },
+  },
+  NextDNS: {
+    ipv4: {
+      primaryAddress: "45.90.28.0",
+      secondaryAddress: "45.90.30.0",
+    },
+    ipv6: {
+      primaryAddress: "2a07:a8c0::",
+      secondaryAddress: "2a07:a8c1::",
     },
   },
 };
@@ -197,10 +207,10 @@ export const DNS_PROVIDER_PHONE_PRESETS: Readonly<Record<string, DnsResolverPres
  * hostname when a NextDNS profile is connected.
  */
 export const DNS_NEXTDNS_DOT_RESOLVER_PRESET: DnsResolverPreset = {
-  name: "NextDNS (TLS)",
+  name: "NextDNS",
   type: "dot",
   ipVersion: "ipv4",
   primaryAddress: "dns.nextdns.io",
   secondaryAddress: null,
-  description: "Encrypted DNS-over-TLS. Connect a NextDNS profile to use its profile-specific settings.",
+  description: "Encrypted DNS. Connect a NextDNS profile to use its profile-specific settings.",
 };
