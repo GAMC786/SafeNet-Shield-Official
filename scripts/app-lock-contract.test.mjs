@@ -416,10 +416,10 @@ test("email-assisted App Lock recovery resets locally without unlocking directly
   assert.match(manager, /Passcode must contain 4 to 12 digits/);
   assert.match(recoveryService, /CODE_TTL_MS = 10 \* 60 \* 1000/);
   assert.match(recoveryService, /MAX_ATTEMPTS = 5/);
-  assert.match(recoveryService, /\/passwordless\/start/);
-  assert.match(recoveryService, /passwordless\/otp/);
-  assert.match(recoveryService, /realm: "email"/);
-  assert.doesNotMatch(recoveryService, /createClerkClient|CLERK_SECRET_KEY/);
+  assert.match(recoveryService, /randomInt\(0, 1_000_000\)/);
+  assert.match(recoveryService, /sendAuthEmail/);
+  assert.match(recoveryService, /codesMatch\(challenge\.codeHash, hashCode\(userId, code\)\)/);
+  assert.doesNotMatch(recoveryService, /Auth0|\/passwordless\/start|passwordless\/otp|createClerkClient/);
 });
 
 test("provider recovery returns through a one-time Android handoff", () => {

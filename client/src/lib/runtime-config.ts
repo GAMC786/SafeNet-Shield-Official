@@ -1,9 +1,5 @@
 export type SafeNetRuntimeConfig = {
   googleClientId: string;
-  auth0Domain?: string;
-  auth0ClientId?: string;
-  auth0Audience?: string;
-  googleEnabled?: boolean;
 };
 
 export type RuntimeConfigEnvironment = {

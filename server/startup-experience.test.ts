@@ -40,8 +40,16 @@ const serverAuthSource = readFileSync(
   path.resolve(process.cwd(), "server/auth.ts"),
   "utf8",
 );
-const mobileAuthSource = readFileSync(
-  path.resolve(process.cwd(), "server/mobile-auth.ts"),
+const googleAuthSource = readFileSync(
+  path.resolve(process.cwd(), "server/google-auth.ts"),
+  "utf8",
+);
+const googleIdentitySource = readFileSync(
+  path.resolve(process.cwd(), "server/google-identity.ts"),
+  "utf8",
+);
+const googleNativeSource = readFileSync(
+  path.resolve(process.cwd(), "android/app/src/main/java/com/safenet/dns/SafeNetGoogleSignInPlugin.java"),
   "utf8",
 );
 const nativeAuthStorageSource = readFileSync(
@@ -656,7 +664,7 @@ test("button and toggle notifications stay visible for fifteen seconds", () => {
   assert.match(toastHookSource, /const TOAST_REMOVE_DELAY = 16_000/);
 });
 
-test("Billing recovers from Auth0 loading stalls without skipping signed-out access", () => {
+test("Billing recovers from session loading stalls without skipping signed-out access", () => {
   assert.match(billingSource, /import \{ apiFetch \} from "@\/lib\/api"/);
   assert.match(
     billingSource,
@@ -689,7 +697,7 @@ test("Billing recovers from Auth0 loading stalls without skipping signed-out acc
   );
 });
 
-test("Auth0-authenticated screens send bearer tokens on protected API requests", () => {
+test("authenticated screens use the shared SafeNet API client", () => {
   for (const source of [
     billingSource,
     adGuardDnsBlocklistsSource,
@@ -704,20 +712,19 @@ test("Auth0-authenticated screens send bearer tokens on protected API requests",
   assert.match(privateDnsCardSource, /apiFetch\("\/api\/nextdns\/connection"\)/);
 });
 
-test("Better Auth powers browser sign-in while Auth0 remains a temporary API fallback", () => {
-  assert.match(safeNetAuthSource, /betterAuthClient\.useSession\(\)/);
-  assert.match(appSource, /betterAuthClient\.signIn\.email/);
-  assert.match(appSource, /betterAuthClient\.signUp\.email/);
-  assert.match(serverAuthSource, /getBetterAuthSessionFromHeaders/);
-  assert.match(serverAuthSource, /auth0JwtAuth\(config\)/);
-  assert.match(serverIndexSource, /toNodeHandler\(betterAuthInstance\)/);
-  assert.match(mobileAuthSource, /mobile-code:/);
-  assert.match(mobileAuthSource, /codeChallenge/);
-  assert.match(appSource, /api\/mobile-auth\/exchange/);
+test("Google sign-in creates SafeNet-owned sessions for web and native clients", () => {
+  assert.match(appSource, /accounts\?\.\s*id/);
+  assert.match(appSource, /getNativeGoogleIdToken\(googleClientId\)/);
+  assert.match(googleIdentitySource, /verifyIdToken/);
+  assert.match(googleAuthSource, /safeNetAuthSessions/);
+  assert.match(googleAuthSource, /tokenHash: hashToken\(token\)/);
+  assert.match(serverAuthSource, /safeNetAuthSessions/);
+  assert.match(serverIndexSource, /safeNetSessionMiddleware/);
+  assert.match(googleNativeSource, /GetGoogleIdOption/);
   assert.match(nativeAuthStorageSource, /EncryptedSharedPreferences/);
-  assert.doesNotMatch(mobileAuthSource, /callback\.searchParams\.set\(["']accessToken["']/i);
+  assert.doesNotMatch(appSource, /Auth0|betterAuthClient|\/api\/mobile-auth/i);
+  assert.doesNotMatch(serverAuthSource, /Auth0|Better Auth|betterAuth/i);
   assert.doesNotMatch(safeNetAuthSource, /supabase|clerk/i);
-  assert.doesNotMatch(serverAuthSource, /supabase|clerk/i);
 });
 
 test("public mobile auth settings receive CORS headers before the route responds", () => {
@@ -739,15 +746,9 @@ test("Android Premium uses anonymous RevenueCat billing without SafeNet sign-in"
   assert.doesNotMatch(billingSource, /fetchBilling\("\/api\/billing\/preflight"/);
 });
 
-test("the Sign-Up back button keeps the original post-auth destination", () => {
-  assert.match(
-    appSource,
-    /function SignUpPage\(\)[\s\S]*?label="Back to SafeNet sign-in"/,
-  );
-  assert.match(
-    appSource,
-    /onClick=\{\(\) => setLocation\(finishUrl[\s\S]*?authPathWithRedirect\(`\$\{basePath\}\/sign-in`, redirectUrl\)\)\}/,
-  );
+test("sign-up routes through the Google-only sign-in screen", () => {
+  assert.match(appSource, /path="\/sign-up\/\*\?" component=\{SignInPage\}/);
+  assert.match(appSource, /New SafeNet accounts are created when you sign in with Google/);
 });
 
 test("Premium page shows the requested subscription subtitle", () => {

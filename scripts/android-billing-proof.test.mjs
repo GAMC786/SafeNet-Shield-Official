@@ -67,10 +67,11 @@ test("packaged Billing proves signed-out Auth0 recovery and preserves redirects"
   assert.match(billing, /retryUrl\.searchParams\.delete/);
 });
 
-test("packaged sign-in uses Auth0 with the SafeNet Android callback", () => {
-  assert.match(app, /Auth0Provider/);
-  assert.match(app, /safenet:\/\/auth\/callback/);
-  assert.match(app, /handleRedirectCallback\(callbackUrl\)/);
+test("packaged sign-in uses Google with SafeNet-owned Android sessions", () => {
+  assert.match(app, /getNativeGoogleIdToken\(googleClientId\)/);
+  assert.match(app, /api\/google-auth\/session/);
+  assert.match(app, /setNativeAuthValue\("safenet_session_token"/);
+  assert.doesNotMatch(app, /Auth0Provider|handleRedirectCallback|safenet:\/\/auth\/callback/);
   assert.doesNotMatch(apkOnlyWorkflow, /VITE_CLERK_PROXY_URL/);
   assert.doesNotMatch(androidBuildScript, /VITE_CLERK_PROXY_URL/);
   assert.doesNotMatch(workflow, /VITE_CLERK_PROXY_URL/);

@@ -833,7 +833,7 @@ abstract class SafeNetUiInstrumentationTestBase {
     }
 
     @Test
-    public void auth0SignInSurfaceLoads() throws Exception {
+    public void googleOnlySignInSurfaceLoads() throws Exception {
         requireWebViewValue(callWebView(
             "window.location.assign(new URL('/sign-in', location.origin).toString()); true"
         ));
@@ -846,15 +846,15 @@ abstract class SafeNetUiInstrumentationTestBase {
                 "const body = document.body.innerText;" +
                 "return {" +
                     "google: body.includes('Continue with Google')," +
-                    "email: body.includes('Continue with email')," +
-                    "signup: body.includes('Create a SafeNet account')" +
+                    "email: body.includes('OR USE EMAIL') || body.includes('Sign in with email')," +
+                    "legacy: body.includes('Auth0') || body.includes('Use existing Auth0')" +
                 "};" +
             "})()"
         );
-        assertTrue("Auth0 sign-in must offer Google", signInState.getBoolean("google"));
-        assertTrue("Auth0 sign-in must offer email", signInState.getBoolean("email"));
-        assertTrue("Auth0 sign-in must offer account creation", signInState.getBoolean("signup"));
-        Log.i("SafeNetAuth0", "AUTH0_SIGNIN_SURFACE result=PASS google=PASS email=PASS signup=PASS");
+        assertTrue("Sign-in must offer Google", signInState.getBoolean("google"));
+        assertFalse("Sign-in must not offer email/password", signInState.getBoolean("email"));
+        assertFalse("Sign-in must not expose the old provider", signInState.getBoolean("legacy"));
+        Log.i("SafeNetGoogleSignIn", "GOOGLE_SIGNIN_SURFACE result=PASS google=PASS email=ABSENT legacy=ABSENT");
     }
 
     /*

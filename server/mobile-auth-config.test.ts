@@ -6,52 +6,32 @@ import express from "express";
 import { registerRequestOriginMiddleware } from "./request-origin";
 import { createPublicMobileAuthConfig, registerMobileAuthConfigRoute } from "./mobile-auth-config";
 
-test("mobile auth config returns only public production settings for the API host", () => {
+test("Google auth config returns only the public client ID", () => {
   const config = createPublicMobileAuthConfig(
     {
       NODE_ENV: "production",
-      AUTH0_DOMAIN: " safenet.auth0.com ",
-      AUTH0_CLIENT_ID: " public-client-id ",
-      AUTH0_AUDIENCE: " https://api.safenet.test ",
+      GOOGLE_CLIENT_ID: " public-google-client-id ",
     },
     "https://safe-net-shield-official.replit.app/",
   );
 
-  assert.deepEqual(config, {
-    auth0Domain: "safenet.auth0.com",
-    auth0ClientId: "public-client-id",
-    auth0Audience: "https://api.safenet.test",
-    googleEnabled: false,
-  });
+  assert.deepEqual(config, { googleClientId: "public-google-client-id" });
 });
 
-test("mobile auth config exposes shared Auth0 application settings", () => {
+test("Google auth config accepts a dedicated web client ID", () => {
   const config = createPublicMobileAuthConfig(
     {
       NODE_ENV: "development",
-      AUTH0_DOMAIN: "safenet.auth0.com",
-      AUTH0_CLIENT_ID: "public-client-id",
-      AUTH0_AUDIENCE: "https://api.safenet.test",
+      GOOGLE_CLIENT_ID: "fallback-google-client-id",
+      GOOGLE_WEB_CLIENT_ID: "web-google-client-id",
     },
     "http://localhost:5000",
   );
 
-  assert.equal(config?.auth0Domain, "safenet.auth0.com");
-  assert.equal(config?.auth0Audience, "https://api.safenet.test");
+  assert.equal(config?.googleClientId, "web-google-client-id");
 });
 
-test("mobile auth config reports whether Better Auth Google sign-in is configured", () => {
-  const config = createPublicMobileAuthConfig({
-    AUTH0_DOMAIN: "safenet.auth0.com",
-    AUTH0_CLIENT_ID: "public-client-id",
-    AUTH0_AUDIENCE: "https://api.safenet.test",
-    GOOGLE_CLIENT_ID: "google-client-id",
-    GOOGLE_CLIENT_SECRET: "google-client-secret",
-  }, "https://api.safenet.test");
-  assert.equal(config?.googleEnabled, true);
-});
-
-test("mobile auth config fails closed when required public settings are missing", () => {
+test("Google auth config fails closed when the public client ID is missing", () => {
   assert.equal(
     createPublicMobileAuthConfig(
       { NODE_ENV: "production", AUTH0_CLIENT_ID: "public-client-id" },
@@ -66,9 +46,7 @@ test("mobile auth config is public to the Capacitor origin and is not cached", a
   registerRequestOriginMiddleware(app);
   registerMobileAuthConfigRoute(app, {
     NODE_ENV: "production",
-    AUTH0_DOMAIN: "safenet.auth0.com",
-    AUTH0_CLIENT_ID: "public-client-id",
-    AUTH0_AUDIENCE: "https://api.safenet.test",
+    GOOGLE_CLIENT_ID: "public-google-client-id",
   });
   const server = createServer(app);
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
@@ -82,7 +60,7 @@ test("mobile auth config is public to the Capacitor origin and is not cached", a
     assert.equal(response.status, 200);
     assert.equal(response.headers.get("access-control-allow-origin"), "https://localhost");
     assert.equal(response.headers.get("cache-control"), "no-store");
-    assert.equal((await response.json()).auth0Audience, "https://api.safenet.test");
+    assert.equal((await response.json()).googleClientId, "public-google-client-id");
   } finally {
     await new Promise<void>((resolve, reject) =>
       server.close((error) => error ? reject(error) : resolve()),

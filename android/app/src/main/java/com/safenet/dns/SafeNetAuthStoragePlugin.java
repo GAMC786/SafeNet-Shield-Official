@@ -19,11 +19,7 @@ import java.util.Set;
 public class SafeNetAuthStoragePlugin extends Plugin {
     private static final String PREFS_NAME = "safenet_auth_secure";
     private static final Set<String> ALLOWED_KEYS = new HashSet<>(Arrays.asList(
-        "safenet_session_token",
-        "better_auth_token",
-        "pkce_state",
-        "pkce_verifier",
-        "mobile_auth_challenge"
+        "safenet_session_token"
     ));
 
     private SharedPreferences getSecurePreferences() throws Exception {

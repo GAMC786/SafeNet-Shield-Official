@@ -138,7 +138,7 @@ export default function Billing() {
 
     if (authReturnRefreshTimeout.current !== null) return;
 
-    // Give Auth0 time to finish persisting the OAuth session before reloading.
+    // Give the SafeNet session store time to persist before reloading.
     authReturnRefreshTimeout.current = window.setTimeout(() => {
       authReturnRefreshTimeout.current = null;
       try {

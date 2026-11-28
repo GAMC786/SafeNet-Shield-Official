@@ -277,10 +277,7 @@ function mockApi(
 
       if (url.pathname === "/api/auth/config" && method === "GET") {
         response = {
-          auth0Domain: "safenet-test.us.auth0.com",
-          auth0ClientId: "safenet-ui-test-client",
-          auth0Audience: "https://api.safenet.test",
-          googleEnabled: false,
+          googleClientId: "safenet-test-google-client",
         };
       } else if (url.pathname === "/api/settings" && method === "GET") {
         if (settingsDelayMs) {

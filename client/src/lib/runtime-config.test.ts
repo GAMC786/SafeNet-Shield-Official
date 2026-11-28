@@ -3,14 +3,12 @@ import test from "node:test";
 
 import { loadSafeNetRuntimeConfig } from "./runtime-config";
 
-test("uses complete compile-time authentication settings without a network request", async () => {
+test("uses the public Google client ID without a network request", async () => {
   let requests = 0;
   const config = await loadSafeNetRuntimeConfig(
     {
       DEV: true,
-      VITE_AUTH0_DOMAIN: "safenet-dev.us.auth0.com",
-      VITE_AUTH0_CLIENT_ID: "dev-client-id",
-      VITE_AUTH0_AUDIENCE: "https://api.safenet.test",
+      VITE_GOOGLE_CLIENT_ID: "google-web-client-id",
     },
     {
       origin: "http://localhost:5000",
@@ -22,7 +20,7 @@ test("uses complete compile-time authentication settings without a network reque
   );
 
   assert.equal(requests, 0);
-  assert.equal(config.auth0Domain, "safenet-dev.us.auth0.com");
+  assert.equal(config.googleClientId, "google-web-client-id");
 });
 
 test("loads missing APK settings from the configured public API origin", async () => {
@@ -37,17 +35,14 @@ test("loads missing APK settings from the configured public API origin", async (
       fetcher: async (input) => {
         requestedUrl = input;
         return new Response(JSON.stringify({
-          auth0Domain: "safenet-prod.us.auth0.com",
-          auth0ClientId: "prod-client-id",
-          auth0Audience: "https://api.safenet.test",
+          googleClientId: "google-web-client-id",
         }), { status: 200, headers: { "Content-Type": "application/json" } });
       },
     },
   );
 
   assert.equal(requestedUrl, "https://api.example.test/api/auth/config");
-  assert.equal(config.auth0Domain, "safenet-prod.us.auth0.com");
-  assert.equal(config.auth0Audience, "https://api.safenet.test");
+  assert.equal(config.googleClientId, "google-web-client-id");
 });
 
 test("keeps startup retryable when public auth configuration is unavailable", async () => {
