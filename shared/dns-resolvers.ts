@@ -28,10 +28,10 @@ export const DNS_PROVIDER_ACCESS_RULES: readonly DnsProviderAccessRule[] = [
     name: "NextDNS",
     description: "Family protection is profile-based; configure a family-safe NextDNS profile URL in DNS Settings.",
     addresses: [
-      "45.90.28.0",
-      "45.90.30.0",
-      "2a07:a8c0::",
-      "2a07:a8c1::",
+      "45.90.28.197",
+      "45.90.30.197",
+      "2a07:a8c0::f2:367d",
+      "2a07:a8c1::f2:367d",
     ],
   },
   {
@@ -180,25 +180,14 @@ export const DNS_FAMILY_RESOLVER_IP_VARIANTS: Readonly<
   },
   NextDNS: {
     ipv4: {
-      primaryAddress: "45.90.28.0",
-      secondaryAddress: "45.90.30.0",
+      primaryAddress: "45.90.28.197",
+      secondaryAddress: "45.90.30.197",
     },
     ipv6: {
-      primaryAddress: "2a07:a8c0::",
-      secondaryAddress: "2a07:a8c1::",
+      primaryAddress: "2a07:a8c0::f2:367d",
+      secondaryAddress: "2a07:a8c1::f2:367d",
     },
   },
-};
-
-/**
- * Family-safe upstreams that can be activated by the Android DNS-only VPN.
- * NextDNS requires a user-specific profile URL and is intentionally excluded.
- */
-export const DNS_PROVIDER_PHONE_PRESETS: Readonly<Record<string, DnsResolverPreset | null>> = {
-  nextdns: null,
-  "control-d": DNS_FAMILY_RESOLVER_PRESETS.find((preset) => preset.name.startsWith("Control D"))!,
-  opendns: DNS_FAMILY_RESOLVER_PRESETS.find((preset) => preset.name.startsWith("OpenDNS"))!,
-  "adguard-dns": DNS_FAMILY_RESOLVER_PRESETS.find((preset) => preset.name.startsWith("AdGuard DNS"))!,
 };
 
 /**

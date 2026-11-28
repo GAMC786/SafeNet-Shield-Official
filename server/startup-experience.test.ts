@@ -149,6 +149,13 @@ const firewallSource = readFileSync(
   path.join(clientRoot, "src/pages/Firewall.tsx"),
   "utf8",
 );
+const firewallConfigStoreSource = readFileSync(
+  path.resolve(
+    process.cwd(),
+    "android/app/src/main/java/com/safenet/dns/FirewallConfigStore.java",
+  ),
+  "utf8",
+);
 const adGuardDnsBlocklistsSource = readFileSync(
   path.join(clientRoot, "src/components/AdGuardDnsBlocklists.tsx"),
   "utf8",
@@ -528,17 +535,16 @@ test("DNS Firewall clearly explains domain rules and their enforcement limits", 
   assert.match(adGuardDnsBlocklistsSource, /button-adguard-sign-in/);
   assert.match(firewallSource, /DNS names, not keywords or URL paths/);
   assert.match(firewallSource, /aria-label="Enable DNS filtering"/);
-  assert.match(firewallSource, /Use on phone/);
-  assert.match(firewallSource, /DNS_PROVIDER_PHONE_PRESETS/);
+  assert.doesNotMatch(firewallSource, /Use on [Pp]hone|button-use-phone-dns|applyRulesOnPhone/);
+  assert.match(firewallSource, /Resolver selection stays in DNS Servers/);
   assert.match(firewallSource, /button-edit-dns-preset-/);
   assert.match(firewallSource, /safenet-family-dns-preset-overrides/);
-  assert.match(firewallSource, /Changes are saved on this device/);
+  assert.match(firewallSource, /Changes update the addresses used by Add rules/);
   const addRulesButton = firewallSource.indexOf("data-testid={`button-add-dns-provider-");
-  const usePhoneButton = firewallSource.indexOf("data-testid={`button-use-phone-dns-");
   const editPresetButton = firewallSource.indexOf("data-testid={`button-edit-dns-preset-");
   assert.ok(
-    addRulesButton >= 0 && addRulesButton < usePhoneButton && usePhoneButton < editPresetButton,
-    "Family DNS actions should be ordered Add rules, Use on phone, then Edit",
+    addRulesButton >= 0 && addRulesButton < editPresetButton,
+    "Family DNS actions should offer Add rules and Edit",
   );
   assert.doesNotMatch(firewallSource, /Allow\/Block URLs|Domain or URL|Enter URL|URL rule/);
   assert.match(firewallSource, /useDnsServers/);
@@ -547,6 +553,29 @@ test("DNS Firewall clearly explains domain rules and their enforcement limits", 
   assert.doesNotMatch(firewallSource, /nextdns\/connection|NextDNS API key|Sign in once to connect/);
   assert.match(firewallSource, /href="\/dns"/);
   assert.doesNotMatch(firewallSource, /local-vpn-firewall-scope|SafeNet Local VPN Firewall Rules/);
+});
+
+test("NextDNS family presets use the supplied official IPv4 and IPv6 addresses", () => {
+  for (const address of [
+    "45.90.28.197",
+    "45.90.30.197",
+    "2a07:a8c0::f2:367d",
+    "2a07:a8c1::f2:367d",
+  ]) {
+    assert.ok(dnsResolversSource.includes(address), `Missing NextDNS resolver address ${address}`);
+  }
+});
+
+test("Android firewall storage replaces an unusable Keystore key and retries securely", () => {
+  assert.match(firewallConfigStoreSource, /Cipher\.getInstance\("AES\/GCM\/NoPadding"\)/);
+  assert.match(firewallConfigStoreSource, /KeyStore\.SecretKeyEntry/);
+  assert.match(firewallConfigStoreSource, /keyStore\.deleteEntry\(KEY_ALIAS\)/);
+  assert.match(
+    firewallConfigStoreSource,
+    /catch \(InvalidKeyException invalidKey\)[\s\S]*?deleteKey\(\);[\s\S]*?payload = encrypt\(serialized\)/,
+  );
+  assert.match(firewallConfigStoreSource, /Base64\.encodeToString\(payload, Base64\.NO_WRAP\)/);
+  assert.doesNotMatch(firewallConfigStoreSource, /putString\(PREF_FIREWALL_CONFIG,\s*serialized\)/);
 });
 
 test("AdGuard API connections distinguish the API server ID from the device setup ID", () => {
@@ -626,9 +655,7 @@ test("Settings use the current package version and expose only current controls"
   assert.match(firewallSource, /const firewallHeaderStatus = firewallEnabled && localVpn\.connected \? "rules-enabled" : "inactive"/);
   assert.match(firewallSource, /subtitle="DNS & Network Packet-Filtering Rules"/);
   assert.match(firewallSource, /status=\{firewallHeaderStatus\}/);
-  assert.match(firewallSource, /onClick=\{\(\) => void applyRulesOnPhone\(\)\}/);
-  assert.match(firewallSource, /disabled=\{!activeDns \|\| localVpn\.busy \|\| usePhonePending \|\| updateSettings\.isPending\}/);
-  assert.match(firewallSource, /title: "Android app required"/);
+  assert.doesNotMatch(firewallSource, /button-use-firewall-rules-on-phone|applyRulesOnPhone/);
   const headerSource = readFileSync(path.join(clientRoot, "src/components/Header.tsx"), "utf8");
   assert.match(headerSource, /status === "active" \|\| status === "sharing" \|\| status === "rules-enabled"/);
   assert.match(headerSource, /status === "rules-enabled" \? "Rules Enabled"/);
@@ -851,7 +878,7 @@ test("resolver, DDNS, and threat views expose the requested controls", () => {
     assert.doesNotMatch(dnsResolversSource, /name: "NextDNS",\s*type: "plain"/);
    assert.match(dnsResolversSource, /name: "NextDNS",\s*type: "dot"/);
    assert.match(dnsResolversSource, /primaryAddress: "dns\.nextdns\.io"/);
-   assert.match(dnsResolversSource, /NextDNS:[\s\S]*?primaryAddress: "45\.90\.28\.0"[\s\S]*?primaryAddress: "2a07:a8c0::"/);
+    assert.match(dnsResolversSource, /NextDNS:[\s\S]*?primaryAddress: "45\.90\.28\.197"[\s\S]*?primaryAddress: "2a07:a8c0::f2:367d"/);
    assert.match(dnsSettingsSource, /Set your linked IP in NextDNS to apply your profile/);
     assert.match(dnsSettingsSource, /Add \{ipVersionLabel\(variant\.ipVersion\)\}/);
     assert.doesNotMatch(dnsResolversSource, /name: "Control D \(Family Friendly\)"/);

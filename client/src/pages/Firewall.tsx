@@ -6,9 +6,7 @@ import { useFirewallRules, useCreateFirewallRule, useUpdateFirewallRule, useDele
 import type { Blocklist, FirewallRule, InsertFirewallRule } from "@shared/schema";
 import {
   DNS_PROVIDER_ACCESS_RULES,
-  DNS_PROVIDER_PHONE_PRESETS,
   type DnsProviderAccessRule,
-  type DnsResolverPreset,
 } from "@shared/dns-resolvers";
 import { useToast } from "@/hooks/use-toast";
 import { Header } from "@/components/Header";
@@ -25,24 +23,14 @@ import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { usePersistentState } from "@/hooks/use-persistent-state";
 import { Link } from "wouter";
-import { useActivateDnsServer, useCreateDnsServer, useDnsServers } from "@/hooks/use-dns";
+import { useDnsServers } from "@/hooks/use-dns";
 import { DnsProviderBlocklists } from "@/components/DnsProviderBlocklists";
 import { useLocalVpn } from "@/hooks/use-local-vpn";
-import { useFirewallConfig } from "@/hooks/use-firewall-config";
-import { SafeNetVpn } from "@/hooks/use-vpn";
-import { enqueueNativeCommand } from "@/lib/native-command-queue";
-import { LocalVpnEulaDialog } from "@/components/LocalVpnEulaDialog";
 
-type EditablePhoneResolverType = "none" | DnsResolverPreset["type"];
-const LOCAL_VPN_EULA_VERSION = "2026-11-25-access-rules";
 type FamilyDnsPresetOverride = {
   name: string;
   description: string;
   addresses: string[];
-  resolverType: EditablePhoneResolverType;
-  phoneResolverName: string;
-  primaryAddress: string;
-  secondaryAddress: string;
 };
 
 type FamilyDnsPresetDraft = Omit<FamilyDnsPresetOverride, "addresses"> & {
@@ -67,8 +55,6 @@ function isValidPresetIpAddress(value: string) {
 export default function Firewall() {
   const { toast } = useToast();
   const { data: dnsServers } = useDnsServers();
-  const createDnsServer = useCreateDnsServer();
-  const activateDnsServer = useActivateDnsServer();
   const { data: blocklists } = useBlocklists();
   const createBlock = useCreateBlocklist();
   const updateBlock = useUpdateBlocklist();
@@ -81,7 +67,6 @@ export default function Firewall() {
   const { data: settings } = useSettings();
   const updateSettings = useUpdateSettings();
   const localVpn = useLocalVpn();
-  const firewallConfigQuery = useFirewallConfig();
   const firewallEnabled = settings?.firewallEnabled ?? false;
   const preventDnsOverrides = settings?.preventDnsOverrides ?? true;
   const [newDomain, setNewDomain] = usePersistentState("safenet-firewall-new-domain", "");
@@ -122,12 +107,6 @@ export default function Firewall() {
   const [editingFamilyDnsPreset, setEditingFamilyDnsPreset] = useState<DnsProviderAccessRule | null>(null);
   const [familyDnsPresetDraft, setFamilyDnsPresetDraft] = useState<FamilyDnsPresetDraft | null>(null);
   const [familyDnsPresetError, setFamilyDnsPresetError] = useState<string | null>(null);
-  const [usePhoneEulaOpen, setUsePhoneEulaOpen] = useState(false);
-  const [usePhonePending, setUsePhonePending] = useState(false);
-  const [acceptedEulaVersion, setAcceptedEulaVersion] = usePersistentState<string | null>(
-    "safenet-local-vpn-eula-version",
-    null,
-  );
   const activeDns = dnsServers?.find((server) => server.isActive);
   const firewallHeaderStatus = firewallEnabled && localVpn.connected ? "rules-enabled" : "inactive";
 
@@ -138,31 +117,12 @@ export default function Firewall() {
       : provider;
   };
 
-  const getPhoneResolverPreset = (provider: DnsProviderAccessRule): DnsResolverPreset | null => {
-    const override = familyDnsPresetOverrides[provider.id];
-    if (!override) return DNS_PROVIDER_PHONE_PRESETS[provider.id] ?? null;
-    if (override.resolverType === "none") return null;
-    return {
-      name: override.phoneResolverName || override.name,
-      type: override.resolverType,
-      ipVersion: "ipv4",
-      primaryAddress: override.primaryAddress,
-      secondaryAddress: override.secondaryAddress || null,
-      description: override.description,
-    };
-  };
-
   const openFamilyDnsPresetEditor = (provider: DnsProviderAccessRule) => {
-    const resolver = getPhoneResolverPreset(provider);
     const override = familyDnsPresetOverrides[provider.id];
     setFamilyDnsPresetDraft({
       name: override?.name ?? provider.name,
       description: override?.description ?? provider.description,
       addresses: (override?.addresses ?? provider.addresses).join("\n"),
-      resolverType: override?.resolverType ?? resolver?.type ?? "none",
-      phoneResolverName: override?.phoneResolverName ?? resolver?.name ?? provider.name,
-      primaryAddress: override?.primaryAddress ?? resolver?.primaryAddress ?? "",
-      secondaryAddress: override?.secondaryAddress ?? resolver?.secondaryAddress ?? "",
     });
     setFamilyDnsPresetError(null);
     setEditingFamilyDnsPreset(provider);
@@ -187,28 +147,12 @@ export default function Firewall() {
       setFamilyDnsPresetError("Enter valid IPv4 or IPv6 resolver addresses.");
       return;
     }
-    if (familyDnsPresetDraft.resolverType !== "none" && !familyDnsPresetDraft.primaryAddress.trim()) {
-      setFamilyDnsPresetError("Enter the phone resolver address or hostname.");
-      return;
-    }
-    if (
-      familyDnsPresetDraft.resolverType === "doh" &&
-      !familyDnsPresetDraft.primaryAddress.trim().toLowerCase().startsWith("https://")
-    ) {
-      setFamilyDnsPresetError("DNS-over-HTTPS addresses must start with https://.");
-      return;
-    }
-
     setFamilyDnsPresetOverrides({
       ...familyDnsPresetOverrides,
       [editingFamilyDnsPreset.id]: {
-        ...familyDnsPresetDraft,
         name,
         description: familyDnsPresetDraft.description.trim(),
         addresses,
-        phoneResolverName: familyDnsPresetDraft.phoneResolverName.trim() || name,
-        primaryAddress: familyDnsPresetDraft.primaryAddress.trim(),
-        secondaryAddress: familyDnsPresetDraft.secondaryAddress.trim(),
       },
     });
     setEditingFamilyDnsPreset(null);
@@ -262,66 +206,6 @@ export default function Firewall() {
         variant: "destructive",
       }),
     });
-  };
-
-  const applyRulesOnPhone = async () => {
-    if (!localVpn.supported) {
-      toast({
-        title: "Android app required",
-        description: "Open SafeNet on your Android phone to use its local VPN.",
-      });
-      return;
-    }
-    if (!activeDns) {
-      toast({
-        title: "Choose a DNS resolver first",
-        description: "Select an active resolver before using firewall rules on your phone.",
-        variant: "destructive",
-      });
-      return;
-    }
-    if (acceptedEulaVersion !== LOCAL_VPN_EULA_VERSION) {
-      setUsePhoneEulaOpen(true);
-      return;
-    }
-    await startPhoneFirewall();
-  };
-
-  const startPhoneFirewall = async () => {
-    if (!activeDns) return;
-    setUsePhonePending(true);
-    try {
-      if (!firewallEnabled) {
-        await updateSettings.mutateAsync({ firewallEnabled: true });
-      }
-      const refreshedConfig = await firewallConfigQuery.refetch();
-      if (!refreshedConfig.data) {
-        throw refreshedConfig.error ?? new Error("Could not load the latest firewall rules.");
-      }
-      await enqueueNativeCommand(() =>
-        SafeNetVpn.syncFirewallConfig({ config: refreshedConfig.data! }),
-      );
-      const status = await localVpn.start({
-        type: activeDns.type,
-        primaryAddress: activeDns.primaryAddress,
-        secondaryAddress: activeDns.secondaryAddress,
-      });
-      if (!status?.connected) {
-        throw new Error(localVpn.error || "SafeNet could not start its local VPN.");
-      }
-      toast({
-        title: "Firewall rules are active on this phone",
-        description: "DNS rules and TCP/UDP port and address rules are applied. HTTPS content is not inspected.",
-      });
-    } catch (error) {
-      toast({
-        title: "Could not use firewall rules on this phone",
-        description: error instanceof Error ? error.message : "Please try again.",
-        variant: "destructive",
-      });
-    } finally {
-      setUsePhonePending(false);
-    }
   };
 
   const resetRuleForm = () => {
@@ -415,57 +299,6 @@ export default function Firewall() {
     } catch (error) {
       toast({
         title: `${provider.name} could not be added`,
-        description: error instanceof Error ? error.message : "Please try again.",
-        variant: "destructive",
-      });
-    }
-  };
-
-  const handleUseFamilyDnsOnPhone = async (provider: DnsProviderAccessRule) => {
-    const preset = getPhoneResolverPreset(provider);
-    if (!preset) {
-      toast({
-        title: `${provider.name} phone resolver is not configured`,
-        description: provider.id === "nextdns"
-          ? "NextDNS family filtering is profile-specific. Configure its profile URL in DNS Servers or Edit this preset."
-          : "Edit this preset to add a phone resolver protocol and address.",
-      });
-      return;
-    }
-
-    try {
-      let server = (dnsServers || []).find(
-        (candidate) =>
-          candidate.type === preset.type &&
-          candidate.primaryAddress.trim().toLowerCase() === preset.primaryAddress.toLowerCase(),
-      );
-      if (!server) {
-        server = await createDnsServer.mutateAsync({
-          name: preset.name,
-          type: preset.type,
-          ipVersion: preset.ipVersion,
-          primaryAddress: preset.primaryAddress,
-          secondaryAddress: preset.secondaryAddress,
-          isCustom: false,
-        });
-      }
-      await activateDnsServer.mutateAsync(server.id);
-      if (localVpn.connected) {
-        await localVpn.start({
-          type: preset.type,
-          primaryAddress: preset.primaryAddress,
-          secondaryAddress: preset.secondaryAddress,
-        });
-      }
-      toast({
-        title: `${provider.name} selected for this phone`,
-        description: localVpn.connected
-          ? "The active DNS-only VPN is now using this family-safe resolver."
-          : "The Dashboard DNS-only VPN will use this family-safe resolver when enabled.",
-      });
-    } catch (error) {
-      toast({
-        title: `${provider.name} could not be selected`,
         description: error instanceof Error ? error.message : "Please try again.",
         variant: "destructive",
       });
@@ -583,16 +416,6 @@ export default function Firewall() {
   const domains = blocklists?.filter(b => b.type === "domain") || [];
   return (
     <div className="space-y-6">
-      <LocalVpnEulaDialog
-        open={usePhoneEulaOpen}
-        onOpenChange={setUsePhoneEulaOpen}
-        onCancel={() => setUsePhoneEulaOpen(false)}
-        onAccept={() => {
-          setAcceptedEulaVersion(LOCAL_VPN_EULA_VERSION);
-          setUsePhoneEulaOpen(false);
-          void startPhoneFirewall();
-        }}
-      />
       <Header 
         title="Firewall Rules" 
         subtitle="DNS & Network Packet-Filtering Rules"
@@ -692,8 +515,8 @@ export default function Firewall() {
               <div className="min-w-0 flex-1">
                 <h3 className="font-display font-bold text-white">Family DNS Provider Presets</h3>
                 <p className="mt-1 text-xs text-muted-foreground">
-                  Choose a family-safe upstream for this phone’s DNS-only VPN, or save the resolver IPs
-                  as access rules for other network equipment.
+                  Add these provider IPs as DNS access rules for network equipment. Choose this phone’s
+                  resolver in DNS Servers, then turn on DNS filtering from the Dashboard.
                 </p>
                 <div className="mt-4 grid gap-3 sm:grid-cols-2">
                   {DNS_PROVIDER_ACCESS_RULES.map((baseProvider) => {
@@ -732,16 +555,6 @@ export default function Firewall() {
                           </Button>
                           <Button
                             size="sm"
-                            variant="outline"
-                            className="w-full justify-center border-cyan-300/40 text-cyan-200 hover:bg-cyan-300/10 hover:text-cyan-100"
-                            onClick={() => void handleUseFamilyDnsOnPhone(provider)}
-                            disabled={createDnsServer.isPending || activateDnsServer.isPending || localVpn.busy}
-                            data-testid={`button-use-phone-dns-${provider.id}`}
-                          >
-                            Use on phone
-                          </Button>
-                          <Button
-                            size="sm"
                             variant="ghost"
                             className="w-full justify-center"
                             onClick={() => openFamilyDnsPresetEditor(baseProvider)}
@@ -777,7 +590,7 @@ export default function Firewall() {
               </DialogHeader>
               <div className="max-h-[70vh] space-y-4 overflow-y-auto pr-1">
                 <p className="text-xs text-muted-foreground">
-                  Changes are saved on this device and affect future actions. Existing access rules are unchanged.
+                  Changes update the addresses used by Add rules. Resolver selection stays in DNS Servers.
                 </p>
                 <div className="space-y-2">
                   <Label htmlFor="family-dns-preset-name">Preset name</Label>
@@ -806,54 +619,6 @@ export default function Firewall() {
                     rows={4}
                   />
                 </div>
-                <div className="space-y-2">
-                  <Label>Phone upstream protocol</Label>
-                  <Select
-                    value={familyDnsPresetDraft?.resolverType ?? "none"}
-                    onValueChange={(value: EditablePhoneResolverType) =>
-                      setFamilyDnsPresetDraft((draft) => draft ? { ...draft, resolverType: value } : draft)
-                    }
-                  >
-                    <SelectTrigger className="bg-background border-border">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent className="bg-popover border-border">
-                      <SelectItem value="none">Not configured</SelectItem>
-                      <SelectItem value="plain">Plain DNS</SelectItem>
-                      <SelectItem value="dot">DNS over TLS</SelectItem>
-                      <SelectItem value="doh">DNS over HTTPS</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-                {familyDnsPresetDraft?.resolverType !== "none" && (
-                  <>
-                    <div className="space-y-2">
-                      <Label htmlFor="family-dns-phone-name">Phone resolver name</Label>
-                      <Input
-                        id="family-dns-phone-name"
-                        value={familyDnsPresetDraft?.phoneResolverName ?? ""}
-                        onChange={(event) => setFamilyDnsPresetDraft((draft) => draft ? { ...draft, phoneResolverName: event.target.value } : draft)}
-                      />
-                    </div>
-                    <div className="space-y-2">
-                      <Label htmlFor="family-dns-phone-primary">Primary address or hostname</Label>
-                      <Input
-                        id="family-dns-phone-primary"
-                        value={familyDnsPresetDraft?.primaryAddress ?? ""}
-                        onChange={(event) => setFamilyDnsPresetDraft((draft) => draft ? { ...draft, primaryAddress: event.target.value } : draft)}
-                        placeholder={familyDnsPresetDraft?.resolverType === "doh" ? "https://provider.example/dns-query" : "resolver.example"}
-                      />
-                    </div>
-                    <div className="space-y-2">
-                      <Label htmlFor="family-dns-phone-secondary">Secondary address (optional)</Label>
-                      <Input
-                        id="family-dns-phone-secondary"
-                        value={familyDnsPresetDraft?.secondaryAddress ?? ""}
-                        onChange={(event) => setFamilyDnsPresetDraft((draft) => draft ? { ...draft, secondaryAddress: event.target.value } : draft)}
-                      />
-                    </div>
-                  </>
-                )}
                 {familyDnsPresetError && <p role="alert" className="text-sm text-destructive">{familyDnsPresetError}</p>}
                 <div className="flex flex-wrap justify-between gap-2">
                   {editingFamilyDnsPreset && familyDnsPresetOverrides[editingFamilyDnsPreset.id] && (
@@ -999,17 +764,6 @@ export default function Firewall() {
                 </div>
               </DialogContent>
             </Dialog>
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => void applyRulesOnPhone()}
-              disabled={!activeDns || localVpn.busy || usePhonePending || updateSettings.isPending}
-              title={!localVpn.supported ? "Available in the SafeNet Android app." : undefined}
-              data-testid="button-use-firewall-rules-on-phone"
-              className="border-cyan-300/40 text-cyan-200 hover:bg-cyan-300/10 hover:text-cyan-100"
-            >
-              {usePhonePending ? "Applying…" : "Use on Phone"}
-            </Button>
             </div>
           </div>
 

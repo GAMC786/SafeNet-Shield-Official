@@ -141,16 +141,16 @@ test("Android process death restarts the sticky VPN service in device smoke", ()
   );
 });
 
-test("phone firewall action syncs policy, enables the local VPN, and exposes supported rule limits", () => {
+test("Firewall directs phone DNS activation to the Dashboard and retains supported rule limits", () => {
   const newRuleButton = firewallPage.indexOf("> New Rule");
-  const usePhoneButton = firewallPage.indexOf('data-testid="button-use-firewall-rules-on-phone"');
-  assert.ok(newRuleButton >= 0 && newRuleButton < usePhoneButton);
-  assert.match(firewallPage, /SafeNetVpn\.syncFirewallConfig/);
-  assert.match(firewallPage, /localVpn\.start\(/);
-  assert.match(firewallPage, /firewallEnabled: true/);
+  assert.ok(newRuleButton >= 0);
+  assert.doesNotMatch(firewallPage, /button-use-firewall-rules-on-phone|Use on Phone/);
+  assert.match(firewallPage, /Enable SafeNet DNS-only VPN on the Dashboard/);
+  assert.match(localVpnCard, /SafeNetVpn\.syncFirewallConfig/);
+  assert.match(localVpnCard, /localVpn\.start\(/);
   assert.match(service, /evaluateNetworkAccessRule\(srcIp, dstIp, "tcp"/);
   assert.match(service, /evaluateNetworkAccessRule\(srcIp, dstIp, "udp"/);
   assert.match(dnsFirewall, /service\.equals\("http"\).*port == 80/s);
   assert.match(dnsFirewall, /service\.equals\("https"\).*port == 443/s);
-  assert.match(firewallPage, /HTTPS content is not inspected/);
+  assert.match(firewallPage, /SafeNet does not inspect encrypted content/);
 });

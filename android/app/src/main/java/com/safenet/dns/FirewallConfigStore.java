@@ -5,7 +5,9 @@ import android.content.SharedPreferences;
 import android.security.keystore.KeyGenParameterSpec;
 import android.security.keystore.KeyProperties;
 import android.util.Base64;
+import android.util.Log;
 
+import java.security.InvalidKeyException;
 import java.nio.charset.StandardCharsets;
 import java.security.KeyStore;
 import java.security.SecureRandom;
@@ -20,6 +22,7 @@ import javax.crypto.spec.GCMParameterSpec;
  * The encryption key is non-exportable and lives in Android Keystore.
  */
 final class FirewallConfigStore {
+    private static final String TAG = "FirewallConfigStore";
     private static final String PREFS_NAME = "safenet_vpn";
     private static final String PREF_FIREWALL_CONFIG = "firewall_config";
     private static final String KEY_ALIAS = "safenet_firewall_config";
@@ -33,14 +36,22 @@ final class FirewallConfigStore {
     static synchronized void save(Context context, String serialized) throws org.json.JSONException {
         DnsFirewall firewall = DnsFirewall.fromJson(serialized);
         try {
-            Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
-            byte[] iv = new byte[IV_BYTES];
-            new SecureRandom().nextBytes(iv);
-            cipher.init(Cipher.ENCRYPT_MODE, getKey(), new GCMParameterSpec(GCM_TAG_BITS, iv));
-            byte[] encrypted = cipher.doFinal(serialized.getBytes(StandardCharsets.UTF_8));
-            byte[] payload = new byte[iv.length + encrypted.length];
-            System.arraycopy(iv, 0, payload, 0, iv.length);
-            System.arraycopy(encrypted, 0, payload, iv.length, encrypted.length);
+            byte[] payload;
+            try {
+                payload = encrypt(serialized);
+            } catch (InvalidKeyException invalidKey) {
+                // Android can leave an alias behind after a key is invalidated
+                // or becomes unreadable. Replace only that unusable key, then
+                // retry once with the latest server-provided snapshot.
+                Log.w(TAG, "Replacing an unusable firewall encryption key.", invalidKey);
+                deleteKey();
+                try {
+                    payload = encrypt(serialized);
+                } catch (Exception retryError) {
+                    retryError.addSuppressed(invalidKey);
+                    throw retryError;
+                }
+            }
             boolean saved = preferences(context).edit()
                 .putString(PREF_FIREWALL_CONFIG, Base64.encodeToString(payload, Base64.NO_WRAP))
                 .commit();
@@ -52,6 +63,7 @@ final class FirewallConfigStore {
         } catch (org.json.JSONException error) {
             throw error;
         } catch (Exception error) {
+            Log.e(TAG, "Unable to securely save firewall rules.", error);
             throw new IllegalStateException("Unable to securely save firewall rules.", error);
         }
     }
@@ -106,8 +118,40 @@ final class FirewallConfigStore {
         KeyStore keyStore = KeyStore.getInstance("AndroidKeyStore");
         keyStore.load(null);
         if (keyStore.containsAlias(KEY_ALIAS)) {
-            return ((KeyStore.SecretKeyEntry) keyStore.getEntry(KEY_ALIAS, null)).getSecretKey();
+            try {
+                KeyStore.Entry entry = keyStore.getEntry(KEY_ALIAS, null);
+                if (entry instanceof KeyStore.SecretKeyEntry) {
+                    return ((KeyStore.SecretKeyEntry) entry).getSecretKey();
+                }
+            } catch (Exception error) {
+                Log.w(TAG, "Existing firewall encryption key could not be read.", error);
+            }
+            keyStore.deleteEntry(KEY_ALIAS);
         }
+        return generateKey();
+    }
+
+    private static byte[] encrypt(String serialized) throws Exception {
+        Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
+        byte[] iv = new byte[IV_BYTES];
+        new SecureRandom().nextBytes(iv);
+        cipher.init(Cipher.ENCRYPT_MODE, getKey(), new GCMParameterSpec(GCM_TAG_BITS, iv));
+        byte[] encrypted = cipher.doFinal(serialized.getBytes(StandardCharsets.UTF_8));
+        byte[] payload = new byte[iv.length + encrypted.length];
+        System.arraycopy(iv, 0, payload, 0, iv.length);
+        System.arraycopy(encrypted, 0, payload, iv.length, encrypted.length);
+        return payload;
+    }
+
+    private static void deleteKey() throws Exception {
+        KeyStore keyStore = KeyStore.getInstance("AndroidKeyStore");
+        keyStore.load(null);
+        if (keyStore.containsAlias(KEY_ALIAS)) {
+            keyStore.deleteEntry(KEY_ALIAS);
+        }
+    }
+
+    private static SecretKey generateKey() throws Exception {
         KeyGenerator generator = KeyGenerator.getInstance(
             KeyProperties.KEY_ALGORITHM_AES,
             "AndroidKeyStore"
