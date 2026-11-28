@@ -39,6 +39,12 @@ Release instrumentation compilation exercises the full Android test-source graph
 
 **How to apply:** Use the hosted release-instrumentation preflight as the source-of-truth check for Android test Java, and keep retained instrumentation helpers active when their tests remain enabled.
 
+Release instrumentation builds require development-marked mobile assets, while the distributable APK must be rebuilt from production-marked assets after instrumentation packaging.
+
+**Why:** The Gradle asset guard rejects production configuration for test installs, and instrumentation packaging can rebuild the app variant with the test assets.
+
+**How to apply:** Switch to development assets before each release-instrumentation build, restore production assets afterward, and rebuild the signed release APK before publishing.
+
 The official APK workflow must be dispatched from a branch containing the validated workspace tree; the official repository's default branch can lag behind the current app source.
 
 **Why:** A successful workflow on the official default branch can produce an older APK, while a source branch release can expose Java-only compilation gaps before publication.
