@@ -92,6 +92,7 @@
 - [Physical release verification boundary](android-physical-release-verification.md) — tagged APK publication stays independent, but physical verification requires same-commit, same-APK evidence and an observed gateway handshake.
 - [Android physical runner preflight](android-physical-runner-preflight.md) — check online self-hosted labels before queueing physical validation; otherwise publish bounded BLOCKED evidence.
 - [Android VPN scope](android-vpn-removal-boundary.md) — use a phone-only local VPN, with DNS filtering and an explicit boundary for app-owned encrypted DNS.
+- [Opt-in Firestack resolver path](firestack-opt-in-path.md) — keep the RethinkDNS/AdGuard Firestack route separate from SafeNet’s current VPN until on-device validation and explicit promotion.
 - [VPN and proxy browser blocker](vpn-proxy-browser-blocker.md) — block selected VPN/proxy browser apps at launch through opt-in Accessibility; do not claim encrypted tunnel inspection.
 - [LockLock app protection boundary](androidx-secure-app-lock.md) — Device Owner is ADB-provisioned and opt-in; keep local recovery and undo only SafeNet-managed changes.
 - [Release completion signal](android-release-completion-signal.md) — trust the release and post-publication verification jobs plus the GitHub Release assets; optional queued validation jobs can leave the overall run queued.

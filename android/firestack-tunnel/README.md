@@ -1,9 +1,11 @@
-# SafeNet Firestack compatibility preflight
+# SafeNet RethinkDNS and AdGuard DNS VPN prototype
 
 This opt-in Android app packages Firestack's published AAR separately from
 SafeNet's shipping application. Its screen checks native loading and can start
-a DNS-only VPN test using AdGuard's public DoH endpoint. The test reuses
-SafeNet's DNS and network firewall evaluators against an isolated sample policy.
+a DNS-only VPN test with either a custom RethinkDNS DoH URL or AdGuard's public
+DoH resolver. RethinkDNS users can paste a configured stamp URL; AdGuard is an
+alternative provider. Both use Firestack's resolver path and SafeNet's DNS and
+network firewall evaluators against an isolated sample policy.
 
 ```sh
 cd android
@@ -21,6 +23,9 @@ cd android
 - The test policy is an isolated fixture. It checks that SafeNet's existing
   DNS and IP/port evaluators can be called from Firestack callbacks; it does not
   load the signed-in user's production firewall snapshot.
+- RethinkDNS endpoint hosts are resolved before the tunnel starts so Firestack
+  can bootstrap DoH without depending on the DNS tunnel it is creating. Starting
+  either provider requires an internet connection.
 - Firestack documents its Android APIs as unstable. Full integration still
   needs broader rule mapping and on-device validation across Android versions
   and network transitions.
