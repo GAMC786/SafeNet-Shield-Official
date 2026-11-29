@@ -14,3 +14,9 @@ The user later selected a full-device SOCKS5 tunnel using SafeNet's existing And
 **Why:** Tun2Socks is a client-side packet-to-proxy engine, not a proxy server; switching without an endpoint could leave the phone without connectivity.
 
 **How to apply:** Do not replace or disable the current VPN until a reachable SOCKS5 endpoint can be configured and verified. Keep proxy credentials device-local and out of the app source and chat.
+
+Railway's public TCP proxy does not accept inbound UDP, so it cannot host the selected full-device SOCKS5 mode.
+
+**Why:** SOCKS5 UDP forwarding needs inbound UDP at the proxy; no UDP-capable hosting integration is connected.
+
+**How to apply:** Re-check provider protocol support before provisioning. Never present a TCP-only Railway proxy as a complete device VPN.
