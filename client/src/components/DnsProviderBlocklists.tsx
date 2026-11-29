@@ -52,6 +52,11 @@ export function DnsProviderBlocklists() {
   const queryClient = useQueryClient();
   const [provider, setProvider] = useState<Provider>("adguard");
   const [controlDProfileId, setControlDProfileId] = useState("");
+  const [adguardWriteDenied, setAdguardWriteDenied] = useState(false);
+
+  useEffect(() => {
+    setAdguardWriteDenied(false);
+  }, [provider]);
 
   const statusQuery = useQuery({
     queryKey: ["dns-provider-list-status", userId],
@@ -139,15 +144,24 @@ export function DnsProviderBlocklists() {
         { method: "PATCH", body: JSON.stringify({ enabled }) },
       )).filters.map((item) => ({ ...item, rulesCount: null }));
     },
-    onSuccess: (lists, variables) => queryClient.setQueryData(
-      ["dns-provider-native-lists", userId, variables.targetProvider, variables.targetProfileId],
-      lists,
-    ),
-    onError: (error, variables) => toast({
-      title: `${providerNames[variables.targetProvider]} blocklist could not be updated`,
-      description: error instanceof Error ? error.message : "Check provider permissions and try again.",
-      variant: "destructive",
-    }),
+    onSuccess: (lists, variables) => {
+      if (variables.targetProvider === "adguard") setAdguardWriteDenied(false);
+      queryClient.setQueryData(
+        ["dns-provider-native-lists", userId, variables.targetProvider, variables.targetProfileId],
+        lists,
+      );
+    },
+    onError: (error, variables) => {
+      const message = error instanceof Error ? error.message : "Check provider permissions and try again.";
+      if (variables.targetProvider === "adguard" && /permission|access/i.test(message)) {
+        setAdguardWriteDenied(true);
+      }
+      toast({
+        title: `${providerNames[variables.targetProvider]} blocklist could not be updated`,
+        description: message,
+        variant: "destructive",
+      });
+    },
   });
 
   const syncMutation = useMutation({
@@ -231,6 +245,16 @@ export function DnsProviderBlocklists() {
                   </div>
                 )}
               </div>
+              {provider === "adguard" && (
+                <p className="mt-3 rounded-md border border-amber-300/20 bg-amber-300/5 p-3 text-xs text-amber-100">
+                  AdGuard filter lists can be viewed with read access, but changing them requires an API key with admin permission for this DNS server.
+                </p>
+              )}
+              {provider === "adguard" && adguardWriteDenied && (
+                <div role="alert" className="mt-3 rounded-md border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive-foreground">
+                  SafeNet can read these AdGuard blocklists, but AdGuard rejected the change for insufficient permissions. Reconnect with an API key that can edit this DNS server, then refresh the list.
+                </div>
+              )}
 
               {listQuery.isLoading ? (
                 <p className="mt-4 flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" /> Loading {providerNames[provider]} filters…</p>

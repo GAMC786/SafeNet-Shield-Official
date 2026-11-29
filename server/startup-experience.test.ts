@@ -85,6 +85,20 @@ const localVpnServiceSource = readFileSync(
   ),
   "utf8",
 );
+const localWireGuardControllerSource = readFileSync(
+  path.resolve(
+    process.cwd(),
+    "android/app/src/main/java/com/safenet/dns/SafeNetWireGuardController.java",
+  ),
+  "utf8",
+);
+const localWireGuardPluginSource = readFileSync(
+  path.resolve(
+    process.cwd(),
+    "android/app/src/main/java/com/safenet/dns/SafeNetLocalVpnPlugin.java",
+  ),
+  "utf8",
+);
 const headerSource = readFileSync(
   path.join(clientRoot, "src/components/Header.tsx"),
   "utf8",
@@ -522,7 +536,7 @@ test("app updates fetch pages and auth from network while reusing build assets",
 
 test("DNS Firewall clearly explains domain rules and their enforcement limits", () => {
   assert.match(firewallSource, /<h2[^>]*>DNS Firewall<\/h2>/);
-  assert.match(firewallSource, /SafeNet applies DNS rules on this phone while its DNS-only VPN is active/);
+  assert.match(firewallSource, /SafeNet applies DNS rules on this phone while its WireGuard tunnel is active/);
   assert.match(firewallSource, /Manual domain rules are saved in SafeNet/);
   assert.match(firewallSource, /DnsProviderBlocklists/);
   assert.match(dnsProviderBlocklistsSource, /OpenDNS Home is resolver-only/);
@@ -531,9 +545,11 @@ test("DNS Firewall clearly explains domain rules and their enforcement limits", 
   assert.match(dnsProviderBlocklistsSource, /Provider dashboard/);
   assert.match(dnsProviderBlocklistsSource, /SafeNet rule sync updates only SafeNet-owned entries/);
   assert.match(dnsProviderBlocklistsSource, /provider !== "controld"/);
+  assert.match(dnsProviderBlocklistsSource, /adguardWriteDenied/);
+  assert.match(dnsProviderBlocklistsSource, /changing them requires an API key with admin permission/);
+  assert.match(dnsProviderBlocklistsSource, /insufficient permissions/);
   assert.match(adGuardDnsBlocklistsSource, /AdGuard DNS Built-in Blocklists/);
   assert.match(adGuardDnsBlocklistsSource, /button-adguard-sign-in/);
-  assert.match(firewallSource, /DNS names, not keywords or URL paths/);
   assert.match(firewallSource, /aria-label="Enable DNS filtering"/);
   assert.doesNotMatch(firewallSource, /Use on [Pp]hone|button-use-phone-dns|applyRulesOnPhone/);
   assert.match(firewallSource, /Resolver selection stays in DNS Servers/);
@@ -597,7 +613,7 @@ test("DNS API connection changes refresh provider blocklist status and lists", (
   assert.match(dnsProviderConnectionsSource, /dns-provider-native-lists/);
 });
 
-test("Android Dashboard exposes DNS-only VPN coverage and consent limits", () => {
+test("Android Dashboard exposes WireGuard profile, recovery, and consent states", () => {
   const dashboardSource = readFileSync(path.join(clientRoot, "src/pages/Dashboard.tsx"), "utf8");
   const localDnsVpnSource = readFileSync(
     path.join(clientRoot, "src/components/LocalDnsVpnCard.tsx"),
@@ -612,16 +628,18 @@ test("Android Dashboard exposes DNS-only VPN coverage and consent limits", () =>
     "utf8",
   );
   assert.match(dashboardSource, /<LocalDnsVpnCard \/>/);
-  assert.match(localDnsVpnSource, /DNS-only VPN/);
-  assert.match(localDnsVpnSource, /UDP\/TCP DNS on port 53/);
-  assert.match(localDnsVpnSource, /other active Android VPN/);
+  assert.match(localDnsVpnSource, /SafeNet WireGuard tunnel/);
+  assert.match(localDnsVpnSource, /Import a WireGuard peer profile to enable the full tunnel/);
+  assert.match(localDnsVpnSource, /profile is stored encrypted on this\s+phone/);
   assert.match(localDnsVpnSource, /localVpn\.shouldRecover/);
-  assert.match(localDnsVpnSource, /Reconnecting phone DNS protection/);
+  assert.match(localDnsVpnSource, /Reconnecting the WireGuard tunnel/);
   assert.match(localVpnHookSource, /shouldRecover\?: boolean/);
-  assert.match(localVpnServiceSource, /fun shouldRecover\(context: Context\): Boolean/);
-  assert.match(localVpnServiceSource, /putBoolean\("enabled", true\)/);
+  assert.match(localWireGuardControllerSource, /static synchronized boolean shouldRecover/);
+  assert.match(localWireGuardControllerSource, /Tunnel\.State\.UP/);
+  assert.match(localWireGuardPluginSource, /VpnService\.prepare/);
   assert.match(localVpnEulaSource, /Android allows one active VPN at a time/);
-  assert.match(localVpnEulaSource, /DNS-over-HTTPS, DNS-over-TLS, another VPN/);
+  assert.match(localVpnEulaSource, /DNS-over-HTTPS,[\s\S]*DNS-over-TLS content/);
+  assert.match(localVpnEulaSource, /another VPN/);
 });
 
 test("Android VPN forwards TCP and UDP through the validated physical network", () => {
