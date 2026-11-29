@@ -2,8 +2,8 @@
 
 This opt-in Android app packages Firestack's published AAR separately from
 SafeNet's shipping application. Its screen checks native loading and can start
-a DNS-only VPN test using a DoH upstream. The test reuses SafeNet's DNS and
-network firewall evaluators against an isolated sample policy.
+a DNS-only VPN test using AdGuard's public DoH endpoint. The test reuses
+SafeNet's DNS and network firewall evaluators against an isolated sample policy.
 
 ```sh
 cd android

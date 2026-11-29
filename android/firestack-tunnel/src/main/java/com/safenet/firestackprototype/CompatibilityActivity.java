@@ -46,7 +46,7 @@ public final class CompatibilityActivity extends Activity {
 
         TextView scope = new TextView(this);
         scope.setText("Isolated DNS-only VPN test. It routes only the test DNS addresses, " +
-            "uses a test DoH upstream, and checks a SafeNet sample firewall policy. " +
+            "uses AdGuard DNS-over-HTTPS, and checks a SafeNet sample firewall policy. " +
             "It does not replace SafeNet's VPN. After starting, try google.com, then " +
             "example.com; stop the test to restore normal DNS.");
         scope.setPadding(0, pad, 0, pad);

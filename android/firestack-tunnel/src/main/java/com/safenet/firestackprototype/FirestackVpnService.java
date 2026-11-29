@@ -65,8 +65,8 @@ public final class FirestackVpnService extends VpnService {
         Intra.touch();
         DefaultDNS dns = Intra.newDefaultDNS(
             Backend.strOf(Backend.DOH),
-            Backend.strOf("https://dns.google/dns-query"),
-            Backend.strOf("8.8.8.8"));
+            Backend.strOf("https://dns.adguard-dns.com/dns-query"),
+            Backend.strOf("94.140.14.14,94.140.15.15"));
         FirestackPolicyBridge callbacks = new FirestackPolicyBridge(this);
         ParcelFileDescriptor descriptor = new Builder()
             .setSession("SafeNet Firestack DNS test")
