@@ -46,7 +46,7 @@ jobs:
           set -euo pipefail
           source_go_root="$(go env GOROOT)"
           prepared_go_root="$RUNNER_TEMP/safenet-wireguard-go"
-          WIREGUARD_GO_ROOT="$source_go_root" ./scripts/prepare-wireguard-sdns.sh "$prepared_go_root"
+          WIREGUARD_GO_ROOT="$source_go_root" bash ./scripts/prepare-wireguard-sdns.sh "$prepared_go_root"
           {
             echo "WIREGUARD_GO_ROOT=$source_go_root"
             echo "GO_ROOT=$prepared_go_root"
