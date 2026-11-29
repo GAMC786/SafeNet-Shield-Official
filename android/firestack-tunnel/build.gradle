@@ -1,5 +1,16 @@
 apply plugin: 'com.android.application'
 
+def generatedFirewallSources = layout.buildDirectory.dir("generated/safenet-firewall")
+def safeNetFirewallSource = rootProject.file(
+    "app/src/main/java/com/safenet/dns/DnsFirewall.java")
+
+tasks.register("copySafeNetFirewallSource", Copy) {
+    from safeNetFirewallSource
+    into generatedFirewallSources.get().dir("com/safenet/dns").asFile
+    inputs.file safeNetFirewallSource
+    outputs.file generatedFirewallSources.get().file("com/safenet/dns/DnsFirewall.java")
+}
+
 android {
     namespace "com.safenet.firestackprototype"
     compileSdk rootProject.ext.compileSdkVersion
@@ -21,8 +32,19 @@ android {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
     }
+
+    sourceSets {
+        main.java {
+            srcDir generatedFirewallSources
+        }
+    }
+}
+
+tasks.matching { it.name == "preBuild" }.configureEach {
+    dependsOn tasks.named("copySafeNetFirewallSource")
 }
 
 dependencies {
     implementation "com.celzero:firestack:8134609734@aar"
+    implementation "androidx.core:core:${rootProject.ext.androidxCoreVersion}"
 }
