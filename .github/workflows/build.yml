@@ -688,6 +688,24 @@ jobs:
           go-version-file: third_party/netvalve/netstack/go.mod
           cache-dependency-path: third_party/netvalve/netstack/go.sum
 
+      - name: Set up Go for the WireGuard engine
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.26.5'
+          cache: false
+
+      - name: Prepare the private WireGuard Go runtime
+        shell: bash
+        run: |
+          set -euo pipefail
+          source_go_root="$(go env GOROOT)"
+          prepared_go_root="$RUNNER_TEMP/safenet-wireguard-go"
+          WIREGUARD_GO_ROOT="$source_go_root" ./scripts/prepare-wireguard-sdns.sh "$prepared_go_root"
+          {
+            echo "WIREGUARD_GO_ROOT=$source_go_root"
+            echo "GO_ROOT=$prepared_go_root"
+          } >> "$GITHUB_ENV"
+
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:

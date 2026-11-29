@@ -13,17 +13,22 @@ const service = read("../android/app/src/main/java/com/safenet/dns/SafeNetLocalV
 const localVpnCard = read("../client/src/components/LocalDnsVpnCard.tsx");
 const dnsFirewall = read("../android/app/src/main/java/com/safenet/dns/DnsFirewall.java");
 const plugin = read("../android/app/src/main/java/com/safenet/dns/SafeNetLocalVpnPlugin.java");
+const tunnelController = read("../android/app/src/main/java/com/safenet/dns/SafeNetWireGuardController.java");
+const profileStore = read("../android/app/src/main/java/com/safenet/dns/WireGuardProfileStore.java");
+const goBackend = read("../third_party/wireguard-android/tunnel/src/main/java/com/wireguard/android/backend/GoBackend.java");
+const goResolver = read("../android/windscribe-sdns/resolver.go");
 const firewallPage = read("../client/src/pages/Firewall.tsx");
 const dnscryptBridge = read("../android/local-vpn-bridge/dnscrypt.go");
 const privateDnsHook = read("../client/src/hooks/use-private-dns.ts");
 const vpnUiInstrumentation = read("../android/app/src/androidTest/java/com/safenet/dns/SafeNetVpnUiInstrumentationTest.java");
 const androidSmokeTest = read("../scripts/android-smoke-test.sh");
 
-test("SafeNet declares a local Android VPN service without the old VPN service", () => {
-  assert.match(manifest, /android:name="\.SafeNetLocalVpnService"/);
+test("SafeNet declares the WireGuard backend as its only VPN service", () => {
+  assert.match(manifest, /android:name="com\.wireguard\.android\.backend\.GoBackend\$VpnService"/);
   assert.match(manifest, /android:permission="android\.permission\.BIND_VPN_SERVICE"/);
   assert.match(manifest, /android\.net\.VpnService/);
-  assert.doesNotMatch(manifest, /GoBackend\$VpnService|SafeNetWindscribe|SafeNetDnsVpnService/);
+  assert.doesNotMatch(manifest, /android:name="\.SafeNetLocalVpnService"/);
+  assert.doesNotMatch(manifest, /SafeNetWindscribe|SafeNetDnsVpnService/);
   assert.doesNotMatch(mainActivity, /SafeNetWindscribe/);
 });
 
@@ -54,24 +59,23 @@ test("DNS resolver management no longer depends on the optional Private DNS wrap
   assert.match(card, /Open Android Private DNS settings/);
 });
 
-test("local packet forwarding captures direct DNS and protects upstream sockets", () => {
-  assert.match(service, /addRoute\("0\.0\.0\.0", 0\)/);
-  assert.match(service, /addRoute\("::", 0\)/);
-  assert.match(service, /dstPort\.toInt\(\) == 53/);
-  assert.match(service, /"plain" -> plainQuery/);
-  assert.match(service, /"dot" -> dotQuery/);
-  assert.match(service, /"doh" -> dohQuery/);
-  assert.match(service, /"sdns" -> dnscryptResolver\?\.query/);
-  assert.match(service, /Bridge\.newDnscryptResolver\(\)/);
-  assert.match(dnscryptBridge, /type DnscryptResolver struct/);
-  assert.match(dnscryptBridge, /github\.com\/ameshkov\/dnscrypt\/v2/);
-  assert.match(dnscryptBridge, /client\.Exchange\(query, info\)/);
+test("WireGuard owns full routes and applies SafeNet DNS and firewall in its packet path", () => {
+  assert.match(goBackend, /builder\.addRoute\(addr\.getAddress\(\), addr\.getMask\(\)\)/);
+  assert.match(goBackend, /SAFENET_DNS_IPV4 = "198\.18\.0\.1"/);
+  assert.match(goBackend, /SAFENET_DNS_IPV6 = "fd42:5341:4645::53"/);
+  assert.match(goBackend, /appendFirewallMetadata/);
+  assert.match(tunnelController, /Tunnel\.State\.UP/);
+  assert.match(tunnelController, /FirewallConfigStore\.loadSerialized/);
+  assert.match(tunnelController, /0\.0\.0\.0\/0 and ::\/0/);
+  assert.match(tunnelController, /InetAddress\.getAllByName/);
+  assert.match(profileStore, /AES\/GCM\/NoPadding/);
+  assert.match(goResolver, /StampProtoTypePlain/);
+  assert.match(goResolver, /StampProtoTypeTLS/);
+  assert.match(goResolver, /StampProtoTypeDoH/);
   assert.ok(privateDnsHook.includes("tls|dot"));
-  assert.match(service, /protect\(raw\)/);
-  assert.match(service, /protect\(socket\)/);
   assert.match(plugin, /VpnService\.prepare/);
-  assert.match(plugin, /primaryAddress/);
-  assert.match(plugin, /startForegroundService/);
+  assert.match(plugin, /SafeNetWireGuardController\.start/);
+  assert.match(plugin, /saveProfile/);
 });
 
 test("Dashboard VPN syncs the current firewall policy before starting device-wide routes", () => {
@@ -88,7 +92,7 @@ test("Dashboard VPN syncs the current firewall policy before starting device-wid
 test("Android consent cancellation stays off and is retried in release smoke", () => {
   assert.match(
     plugin,
-    /Android VPN permission was canceled\. DNS protection remains off; try again to enable it\./
+    /Android VPN permission was canceled\. The WireGuard tunnel remains off; try again to enable it\./
   );
   assert.match(
     vpnUiInstrumentation,
@@ -145,7 +149,7 @@ test("Firewall directs phone DNS activation to the Dashboard and retains support
   const newRuleButton = firewallPage.indexOf("> New Rule");
   assert.ok(newRuleButton >= 0);
   assert.doesNotMatch(firewallPage, /button-use-firewall-rules-on-phone|Use on Phone/);
-  assert.match(firewallPage, /Enable SafeNet DNS-only VPN on the Dashboard/);
+  assert.match(firewallPage, /Enable the SafeNet WireGuard tunnel on the Dashboard/);
   assert.match(localVpnCard, /SafeNetVpn\.syncFirewallConfig/);
   assert.match(localVpnCard, /localVpn\.start\(/);
   assert.match(service, /evaluateNetworkAccessRule\(srcIp, dstIp, "tcp"/);

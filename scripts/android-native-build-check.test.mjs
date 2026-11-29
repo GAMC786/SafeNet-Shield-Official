@@ -23,6 +23,10 @@ const apkOnlyWorkflow = await readFile(
   new URL("../.github/workflows/build-apk-only.yml", import.meta.url),
   "utf8",
 );
+const androidAppGradle = await readFile(
+  new URL("../android/app/build.gradle", import.meta.url),
+  "utf8",
+);
 const pluginSource = await readFile(
   new URL("../android/app/src/main/java/com/safenet/dns/SafeNetVpnPlugin.java", import.meta.url),
   "utf8",
@@ -56,6 +60,14 @@ const localVpnServiceSource = await readFile(
 );
 const localVpnPluginSource = await readFile(
   new URL("../android/app/src/main/java/com/safenet/dns/SafeNetLocalVpnPlugin.java", import.meta.url),
+  "utf8",
+);
+const wireGuardControllerSource = await readFile(
+  new URL("../android/app/src/main/java/com/safenet/dns/SafeNetWireGuardController.java", import.meta.url),
+  "utf8",
+);
+const wireGuardProfileInstrumentationSource = await readFile(
+  new URL("../android/app/src/androidTest/java/com/safenet/dns/SafeNetWireGuardProfileInstrumentationTest.java", import.meta.url),
   "utf8",
 );
 const releaseSmokeSource = await readFile(
@@ -130,15 +142,19 @@ test("release-capable workflows compile native sources before packaging", () => 
   assert.ok(releaseCompileIndex < releasePackageIndex);
 });
 
-test("Android release workflows set up the standalone Local VPN Go runtime", () => {
+test("Android release workflows prepare the private WireGuard Go runtime", () => {
   for (const [name, workflow] of [
     ["main Android workflow", mainWorkflow],
     ["APK-only workflow", apkOnlyWorkflow],
   ]) {
     assert.match(workflow, /go-version-file:\s*third_party\/netvalve\/netstack\/go\.mod/);
-    assert.doesNotMatch(workflow, /prepare-wireguard-sdns|WIREGUARD_GO_ROOT/);
+    assert.match(workflow, /go-version:\s*'1\.26\.5'/);
+    assert.match(workflow, /prepare-wireguard-sdns\.sh/);
+    assert.match(workflow, /WIREGUARD_GO_ROOT=/);
     assert.ok(name);
   }
+  assert.match(androidAppGradle, /prepareWireGuardEngine/);
+  assert.match(androidAppGradle, /wireguard-go-16k\.patch/);
 });
 
 test("hosted Android SDK setup publishes bounded infrastructure evidence", () => {
@@ -163,20 +179,28 @@ test("the native plugin keeps Private DNS and shared features", () => {
     assert.match(pluginSource, new RegExp(`void ${method}\\(`));
   }
   assert.doesNotMatch(pluginSource, /SafeNetDnsVpnService/);
-  assert.doesNotMatch(pluginSource, /SafeNetWireGuard|startWireGuard|stopWireGuard/);
+  assert.match(localVpnPluginSource, /SafeNetWireGuardController\.start/);
+  assert.match(localVpnPluginSource, /saveProfile/);
+  assert.match(wireGuardControllerSource, /requireFullTunnelRoutes/);
 });
 
-test("the Android manifest declares only the SafeNet local VPN surface", () => {
+test("the Android manifest declares only the WireGuard VPN service", () => {
   assert.match(
     manifestSource,
-    /android:name="\.SafeNetLocalVpnService"/,
+    /android:name="com\.wireguard\.android\.backend\.GoBackend\$VpnService"/,
   );
   assert.match(manifestSource, /android\.permission\.BIND_VPN_SERVICE/);
   assert.match(manifestSource, /android\.permission\.FOREGROUND_SERVICE_SYSTEM_EXEMPTED/);
-  assert.doesNotMatch(manifestSource, /com\.wireguard\.android\.backend\.GoBackend\$VpnService/);
+  assert.doesNotMatch(manifestSource, /android:name="\.SafeNetLocalVpnService"/);
   assert.doesNotMatch(manifestSource, /SafeNetDnsVpnService/);
   assert.match(androidVariablesSource, /minSdkVersion\s*=\s*26/);
   assert.doesNotMatch(manifestSource, /SafeNetVpnTileService/);
+});
+
+test("WireGuard instrumentation proves safe profile storage and fail-closed validation", () => {
+  assert.match(wireGuardProfileInstrumentationSource, /missingPeerFailsClosedWithoutStartingVpn/);
+  assert.match(wireGuardProfileInstrumentationSource, /profileIsEncryptedAndFullRoutesAreRequired/);
+  assert.match(wireGuardProfileInstrumentationSource, /invalidProfileErrorsDoNotEchoPrivateInput/);
 });
 
 test("App Lock treats removed packages as no longer suspended", () => {
@@ -201,18 +225,11 @@ test("the dashboard exposes SafeNet Private DNS while retaining native VPN build
   assert.match(privateDnsCardSource, /useDnsServers/);
   assert.match(privateDnsCardSource, /Selected DNS server:/);
   assert.match(privateDnsCardSource, /Android protects this system setting/);
-  assert.match(localVpnServiceSource, /class SafeNetLocalVpnService : VpnService\(\)/);
-  assert.match(localVpnServiceSource, /addRoute\("0\.0\.0\.0", 0\)/);
-  assert.match(localVpnServiceSource, /addRoute\("::", 0\)/);
-  assert.match(localVpnServiceSource, /dstPort\.toInt\(\) == 53/);
-  assert.match(localVpnServiceSource, /"plain" -> plainQuery/);
-  assert.match(localVpnServiceSource, /"dot" -> dotQuery/);
-  assert.match(localVpnServiceSource, /"doh" -> dohQuery/);
-  assert.match(localVpnServiceSource, /"sdns" -> dnscryptResolver\?\.query/);
-  assert.match(localVpnServiceSource, /Bridge\.newDnscryptResolver\(\)/);
-  assert.match(localVpnPluginSource, /putExtra\("primaryAddress"/);
-  assert.match(localVpnServiceSource, /protect\(raw\)/);
+  assert.match(wireGuardControllerSource, /Tunnel\.State\.UP/);
+  assert.match(wireGuardControllerSource, /resolverEnvelope/);
+  assert.match(wireGuardControllerSource, /requireFullTunnelRoutes/);
   assert.match(localVpnPluginSource, /@CapacitorPlugin\(name = "SafeNetLocalVpn"\)/);
+  assert.match(localVpnPluginSource, /WIREGUARD_ENGINE_UNAVAILABLE/);
   assert.doesNotMatch(dashboardSource, /WindscribeVpnCard/);
 });
 
@@ -224,7 +241,7 @@ test("the signed smoke lane proves DNS, DDNS, Internet Share, and Private DNS pa
   );
   assert.match(resolverDdnsInstrumentationSource, /dnsResolverCreateEditAndActivateFlow/);
   assert.match(resolverDdnsInstrumentationSource, /ddnsManagementFlow/);
-  assert.match(resolverDdnsInstrumentationSource, /signedPackageIncludesLocalVpnAndPrivateDnsSurface/);
+  assert.match(resolverDdnsInstrumentationSource, /signedPackageIncludesWireGuardAndPrivateDnsSurface/);
   assert.match(
     resolverDdnsInstrumentationSource,
     /physicalDnsFilteringBlocksSelectedDomainAndAllowsAnother/,
@@ -232,7 +249,7 @@ test("the signed smoke lane proves DNS, DDNS, Internet Share, and Private DNS pa
   assert.match(resolverDdnsInstrumentationSource, /PRIVATE_DNS_DEVICE result=PASS/);
   assert.match(releaseSmokeSource, /DNS_RESOLVER_UI result=PASS create=PASS edit=PASS activate=PASS/);
   assert.match(releaseSmokeSource, /DDNS_UI result=PASS create=PASS edit=PASS toggle=PASS delete=PASS/);
-  assert.match(releaseSmokeSource, /PRIVATE_DNS_PACKAGE_SURFACE result=PASS vpn_service=LOCAL permission=PRESENT legacy=ABSENT/);
+  assert.match(releaseSmokeSource, /PRIVATE_DNS_PACKAGE_SURFACE result=PASS vpn_service=WIREGUARD permission=PRESENT other=ABSENT/);
   assert.match(releaseSmokeSource, /INTERNET_SHARE_START result=PASS/);
   assert.match(releaseSmokeSource, /INTERNET_SHARE_STOP result=PASS/);
   assert.match(releaseSmokeSource, /--dns-filtering-validation/);

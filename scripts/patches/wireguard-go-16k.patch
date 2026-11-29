@@ -1,0 +1,48 @@
+diff --git a/tunnel/tools/libwg-go/Makefile b/tunnel/tools/libwg-go/Makefile
+index 4d8c44b..4d8c44b 100644
+--- a/tunnel/tools/libwg-go/Makefile
++++ b/tunnel/tools/libwg-go/Makefile
+@@ -15,6 +15,6 @@ comma := ,
+ CLANG_FLAGS := --target=$(TARGET) --sysroot=$(SYSROOT)
+ export CGO_CFLAGS := $(CLANG_FLAGS) $(subst -mthumb,-marm,$(CFLAGS))
+-export CGO_LDFLAGS := $(CLANG_FLAGS) $(patsubst -Wl$(comma)--build-id=%,-Wl$(comma)--build-id=none,$(LDFLAGS)) -Wl,-soname=libwg-go.so
++export CGO_LDFLAGS := $(CLANG_FLAGS) $(patsubst -Wl$(comma)--build-id=%,-Wl$(comma)--build-id=none,$(LDFLAGS)) -Wl,-z,max-page-size=16384 -Wl,-soname=libwg-go.so
+ export GOARCH := $(NDK_GO_ARCH_MAP_$(ANDROID_ARCH_NAME))
+ export GOOS := android
+ export CGO_ENABLED := 1
+diff --git a/tunnel/src/main/java/com/wireguard/android/backend/GoBackend.java b/tunnel/src/main/java/com/wireguard/android/backend/GoBackend.java
+index f664dc1..f664dc1 100644
+--- a/tunnel/src/main/java/com/wireguard/android/backend/GoBackend.java
++++ b/tunnel/src/main/java/com/wireguard/android/backend/GoBackend.java
+@@ -500,5 +500,6 @@ public final class GoBackend implements Backend {
+     public static class VpnService extends android.net.VpnService {
+         @Nullable private GoBackend owner;
++        private static final String NOTIFICATION_CHANNEL = "safenet-wireguard";
+ 
+         public Builder getBuilder() {
+             return new Builder();
+@@ -532,3 +533,24 @@ public final class GoBackend implements Backend {
+         @Override
+         public int onStartCommand(@Nullable final Intent intent, final int flags, final int startId) {
++            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
++                final android.app.NotificationManager manager =
++                        (android.app.NotificationManager) getSystemService(NOTIFICATION_SERVICE);
++                manager.createNotificationChannel(new android.app.NotificationChannel(
++                        NOTIFICATION_CHANNEL, "SafeNet WireGuard", android.app.NotificationManager.IMPORTANCE_LOW));
++            }
++            final android.app.Notification.Builder notification = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
++                    ? new android.app.Notification.Builder(this, NOTIFICATION_CHANNEL)
++                    : new android.app.Notification.Builder(this);
++            notification.setSmallIcon(android.R.drawable.stat_sys_warning)
++                    .setContentTitle("SafeNet WireGuard")
++                    .setContentText("Encrypted tunnel is active")
++                    .setCategory(android.app.Notification.CATEGORY_SERVICE)
++                    .setOngoing(true)
++                    .setOnlyAlertOnce(true);
++            final Intent launchIntent = getPackageManager().getLaunchIntentForPackage(getPackageName());
++            if (launchIntent != null) {
++                notification.setContentIntent(android.app.PendingIntent.getActivity(this, 0, launchIntent,
++                        android.app.PendingIntent.FLAG_UPDATE_CURRENT | android.app.PendingIntent.FLAG_IMMUTABLE));
++            }
++            startForeground(7302, notification.build());
+             vpnService.complete(this);

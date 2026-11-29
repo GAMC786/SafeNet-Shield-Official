@@ -29,16 +29,15 @@ export function LocalVpnEulaDialog({
         <AlertDialogHeader>
           <AlertDialogTitle className="flex items-center gap-2">
             <ShieldCheck className="h-5 w-5 text-primary" />
-            SafeNet Local VPN EULA
+            SafeNet WireGuard Tunnel Agreement
           </AlertDialogTitle>
           <AlertDialogDescription asChild>
             <div className="max-h-[55vh] space-y-4 overflow-y-auto pr-2 text-left text-sm leading-6">
               <p>
-                SafeNet creates an on-device VPN connection on this Android
-                phone. It filters DNS requests through the resolver you selected
-                and can block TCP/UDP connections based on configured service,
-                port, and IP-address rules. It does not connect to a remote VPN
-                server.
+                SafeNet connects this Android phone to the WireGuard peer in the
+                profile you import. Phone traffic routed by that profile travels
+                through the encrypted tunnel. SafeNet applies the selected DNS
+                resolver and supported firewall rules in the tunnel.
               </p>
               <p>
                 Android allows one active VPN at a time. Turning on SafeNet may
@@ -46,18 +45,17 @@ export function LocalVpnEulaDialog({
                 from this screen at any time.
               </p>
               <p>
-                DNS filtering may not apply to apps that use their own
-                DNS-over-HTTPS, DNS-over-TLS, another VPN, or a private proxy.
-                SafeNet does not inspect encrypted HTTPS content. The selected
-                DNS provider receives the requests it resolves, and its
-                availability and filtering results depend on that provider and
-                your network.
+                SafeNet does not inspect HTTPS, DNS-over-HTTPS, or
+                DNS-over-TLS content. Apps that use their own encrypted DNS,
+                another VPN, or a private proxy may bypass SafeNet DNS and
+                firewall rules. Traffic sent through the peer is visible to the
+                peer operator and the destination services.
               </p>
               <p className="font-medium text-foreground">
                 By selecting “Agree &amp; Continue,” you acknowledge this
-                agreement and authorize SafeNet to start its local Android VPN
-                for DNS protection. Android may also show its own VPN
-                permission prompt.
+                agreement and authorize SafeNet to start the Android
+                WireGuard tunnel. Android may also show its own VPN permission
+                prompt.
               </p>
             </div>
           </AlertDialogDescription>

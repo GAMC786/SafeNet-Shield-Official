@@ -1268,7 +1268,7 @@ if ! grep -Fq 'DDNS_UI result=PASS create=PASS edit=PASS toggle=PASS delete=PASS
     ddns_ui_status="FAIL"
     test_failed=1
 fi
-if ! grep -Fq 'PRIVATE_DNS_PACKAGE_SURFACE result=PASS vpn_service=LOCAL permission=PRESENT legacy=ABSENT' \
+if ! grep -Fq 'PRIVATE_DNS_PACKAGE_SURFACE result=PASS vpn_service=WIREGUARD permission=PRESENT other=ABSENT' \
     "$output_dir/instrumentation.log"; then
     vpn_package_surface_status="FAIL"
     test_failed=1

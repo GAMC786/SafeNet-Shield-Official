@@ -197,7 +197,7 @@ export default function Firewall() {
         setNewDomain("");
         toast({
           title: "Domain rule saved",
-          description: `${content} was saved as a ${newDomainAction} rule. It is enforced on this phone while SafeNet DNS-only VPN is active.`,
+          description: `${content} was saved as a ${newDomainAction} rule. It is enforced on this phone while the SafeNet WireGuard tunnel is active.`,
         });
       },
       onError: (error) => toast({
@@ -354,7 +354,7 @@ export default function Firewall() {
       {
         onSuccess: () => toast({
           title: `${item.type === "keyword" ? "Keyword filter" : "Domain rule"} ${item.isActive ? "disabled" : "enabled"}`,
-          description: `${item.content} is now ${item.isActive ? "disabled" : "enabled"}; enforcement applies while SafeNet DNS-only VPN is active.`,
+          description: `${item.content} is now ${item.isActive ? "disabled" : "enabled"}; enforcement applies while the SafeNet WireGuard tunnel is active.`,
         }),
         onError: (error) => toast({
           title: "Filter status could not be changed",
@@ -430,7 +430,7 @@ export default function Firewall() {
           <div className="min-w-0 flex-1">
             <h2 className="text-xl font-display font-bold text-white">DNS Firewall</h2>
             <p className="text-muted-foreground">
-              SafeNet applies DNS rules on this phone while its DNS-only VPN is active. It filters DNS names, not keywords or URL paths. DNS-over-HTTPS, DNS-over-TLS, and other VPNs may bypass local filtering. {blocklists?.filter((item) => item.isActive).length || 0} manual rules saved.
+              SafeNet applies DNS rules on this phone while its WireGuard tunnel is active. Direct DNS on port 53 is filtered; SafeNet does not inspect DNS-over-HTTPS or DNS-over-TLS names. {blocklists?.filter((item) => item.isActive).length || 0} manual rules saved.
             </p>
             <div className="mt-3 flex flex-wrap items-center gap-2">
               <Badge variant="outline" className="border-sky-400/30 text-sky-200">
@@ -448,7 +448,7 @@ export default function Firewall() {
               <p className="text-xs font-semibold text-white">Selected DNS provider</p>
               <p className="text-xs text-muted-foreground">
                 {activeDns
-                  ? `${activeDns.name} is selected as the upstream resolver. Enable SafeNet DNS-only VPN on the Dashboard to enforce phone DNS rules.`
+                  ? `${activeDns.name} is selected as the upstream resolver. Enable the SafeNet WireGuard tunnel on the Dashboard to enforce phone DNS rules.`
                   : "No DNS resolver is selected. Choose one here or on DNS Servers before enabling phone protection."}
               </p>
               <p role="status" className="text-xs text-amber-200">
@@ -488,12 +488,12 @@ export default function Firewall() {
                 <div>
                   <h3 className="font-display font-bold text-white">Save DNS Override Policy</h3>
                   <p className="mt-1 text-xs text-muted-foreground">
-                    Restrict direct unencrypted DNS on port 53 to SafeNet&apos;s selected upstream while the Android DNS-only VPN is active.
+                    Restrict direct unencrypted DNS on port 53 to SafeNet&apos;s selected upstream while the Android WireGuard tunnel is active.
                   </p>
                   <p className="mt-2 text-xs text-primary/80">
                     {firewallEnabled
-                      ? "The policy is enforced only while the Android DNS-only VPN is active. App-owned encrypted DNS and other VPNs may bypass it."
-                      : "Turn this on to enforce saved DNS rules when the Android DNS-only VPN is active."}
+                      ? "The policy is enforced only while the Android WireGuard tunnel is active. App-owned encrypted DNS names are not inspected."
+                      : "Turn this on to enforce saved DNS rules when the Android WireGuard tunnel is active."}
                   </p>
                 </div>
               </div>

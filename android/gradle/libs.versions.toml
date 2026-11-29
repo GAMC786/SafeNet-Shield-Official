@@ -1,0 +1,8 @@
+[libraries]
+androidx-annotation = "androidx.annotation:annotation:1.6.0"
+androidx-collection = "androidx.collection:collection:1.2.0"
+jsr305 = "com.google.code.findbugs:jsr305:3.0.2"
+junit = "junit:junit:4.13.2"
+
+[plugins]
+android-library = { id = "com.android.library" }

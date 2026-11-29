@@ -10,6 +10,8 @@ runtime_patcher="$script_dir/prepare-wireguard-go-runtime.py"
 upstream_commit="58789d6372e8948b87f5c47da7e5f2ad570eb531"
 patch_sha256="bb328edfb8b750e06177f7e40d70e00b4310f41f074a05225ffb65ff5ee621b6"
 alias_patch_sha256="8ffbccf366db1425d6204f6533ac0557b6a67c4764a06902658d613e960cce3b"
+build_patch="$script_dir/patches/wireguard-go-16k.patch"
+build_patch_sha256="0cdc58995d6d6c16a3f9e7c0398bc7af26264204d60e9350e99568ea5867fc68"
 go_version="1.26.5"
 
 if [[ "${1:-}" == "--print-go-version" && $# -eq 1 ]]; then
@@ -114,6 +116,15 @@ if git -C "$wireguard_dir" apply --unidiff-zero --reverse --check "$alias_patch"
     alias_patch_was_reversed=1
 fi
 
+[[ -f "$build_patch" ]] ||
+    fail "The pinned WireGuard 16 KB alignment patch is missing: $build_patch"
+actual_build_patch_sha256="$(sha256sum "$build_patch" | cut -d' ' -f1)"
+[[ "$actual_build_patch_sha256" == "$build_patch_sha256" ]] ||
+    fail "WireGuard 16 KB patch checksum mismatch: expected $build_patch_sha256, found $actual_build_patch_sha256."
+if git -C "$wireguard_dir" apply --reverse --check "$build_patch" >/dev/null 2>&1; then
+    git -C "$wireguard_dir" apply --reverse "$build_patch"
+fi
+
 if git -C "$wireguard_dir" apply --check "$patch_file" >/dev/null 2>&1; then
     git -C "$wireguard_dir" apply "$patch_file"
 elif ! git -C "$wireguard_dir" apply --reverse --check "$patch_file" >/dev/null 2>&1; then
@@ -128,6 +139,11 @@ git -C "$wireguard_dir" apply --unidiff-zero --check "$alias_patch" ||
     fail "The pinned WireGuard TUN package-alias patch does not apply cleanly."
 git -C "$wireguard_dir" apply --unidiff-zero "$alias_patch"
 alias_patch_was_reversed=0
+if git -C "$wireguard_dir" apply --check "$build_patch" >/dev/null 2>&1; then
+    git -C "$wireguard_dir" apply "$build_patch"
+elif ! git -C "$wireguard_dir" apply --reverse --check "$build_patch" >/dev/null 2>&1; then
+    fail "The pinned WireGuard 16 KB alignment patch does not apply cleanly."
+fi
 
 if [[ -e "$go_root" && ! -x "$go_root/bin/go" ]]; then
     if [[ -d "$go_root" ]] &&

@@ -36,6 +36,19 @@ subprojects {
     }
 }
 
+gradle.projectsEvaluated {
+    def wireguard = project(":wireguard-tunnel")
+    def goRoot = System.getenv("GO_ROOT") ?: new File(rootProject.projectDir, "build/wireguard-go-root").absolutePath
+    wireguard.android.buildTypes.all { buildType ->
+        buildType.externalNativeBuild.cmake.arguments "-DGO_ROOT=${goRoot}"
+    }
+    wireguard.tasks.matching {
+        it.name.startsWith("configureCMake") || it.name.startsWith("buildCMake")
+    }.configureEach {
+        dependsOn(":app:prepareWireGuardEngine")
+    }
+}
+
 task clean(type: Delete) {
     delete rootProject.buildDir
 }

@@ -50,30 +50,30 @@ public class SafeNetDnsDdnsInstrumentationTest {
     }
 
     @Test
-    public void signedPackageIncludesLocalVpnAndPrivateDnsSurface() throws Exception {
+    public void signedPackageIncludesWireGuardAndPrivateDnsSurface() throws Exception {
         PackageManager packageManager = context.getPackageManager();
         PackageInfo packageInfo = packageManager.getPackageInfo(
             context.getPackageName(),
             PackageManager.GET_SERVICES | PackageManager.GET_PERMISSIONS
         );
 
-        boolean localVpnServicePresent = false;
-        boolean legacyVpnServicePresent = false;
+        boolean wireGuardVpnServicePresent = false;
+        boolean otherVpnServicePresent = false;
         boolean vpnPermissionPresent = false;
         if (packageInfo.services != null) {
             for (android.content.pm.ServiceInfo service : packageInfo.services) {
-                localVpnServicePresent |= service.name.endsWith("SafeNetLocalVpnService");
-                legacyVpnServicePresent |= service.name.contains("GoBackend$VpnService") ||
+                wireGuardVpnServicePresent |= service.name.contains("GoBackend$VpnService");
+                otherVpnServicePresent |= service.name.endsWith("SafeNetLocalVpnService") ||
                     service.name.contains("SafeNetDnsVpnService");
                 vpnPermissionPresent |= "android.permission.BIND_VPN_SERVICE".equals(service.permission);
             }
         }
-        assertTrue("Installed package is missing SafeNetLocalVpnService", localVpnServicePresent);
+        assertTrue("Installed package is missing the WireGuard VPN service", wireGuardVpnServicePresent);
         assertTrue("Installed package is missing the Android VPN service permission", vpnPermissionPresent);
-        assertTrue("Installed package still contains a legacy VPN service", !legacyVpnServicePresent);
+        assertTrue("Installed package still contains a second VPN service", !otherVpnServicePresent);
         android.util.Log.i(
             "SafeNetAndroidReleaseSmoke",
-            "PRIVATE_DNS_PACKAGE_SURFACE result=PASS vpn_service=LOCAL permission=PRESENT legacy=ABSENT"
+            "PRIVATE_DNS_PACKAGE_SURFACE result=PASS vpn_service=WIREGUARD permission=PRESENT other=ABSENT"
         );
     }
 

@@ -32,8 +32,27 @@ tasks.register("buildLocalVpnAar", Exec) {
     outputs.file(localVpnAar)
 }
 
+def wireGuardGoRoot = System.getenv("GO_ROOT") ?: new File(rootProject.buildDir, "wireguard-go-root").absolutePath
+tasks.register("prepareWireGuardEngine", Exec) {
+    workingDir rootProject.projectDir
+    commandLine "bash",
+        rootProject.file("../scripts/prepare-wireguard-sdns.sh").absolutePath,
+        wireGuardGoRoot
+    if (System.getenv("WIREGUARD_GO_ROOT")) {
+        environment "WIREGUARD_GO_ROOT", System.getenv("WIREGUARD_GO_ROOT")
+    }
+    inputs.file(rootProject.file("../scripts/prepare-wireguard-sdns.sh"))
+    inputs.file(rootProject.file("../scripts/prepare-wireguard-go-runtime.py"))
+    inputs.files(
+        rootProject.file("../scripts/patches/wireguard-android-sdns.patch.gz.b64"),
+        rootProject.file("../scripts/patches/wireguard-tun-package-alias.patch"),
+        rootProject.file("../scripts/patches/wireguard-go-16k.patch"),
+    )
+}
+
 tasks.matching { it.name == "preBuild" }.configureEach {
     dependsOn(tasks.named("buildLocalVpnAar"))
+    dependsOn(tasks.named("prepareWireGuardEngine"))
 }
 
 android {
@@ -258,6 +277,7 @@ dependencies {
     androidTestImplementation "androidx.test.uiautomator:uiautomator:2.3.0"
     implementation "org.tensorflow:tensorflow-lite:2.17.0"
     implementation project(':capacitor-cordova-android-plugins')
+    implementation project(':wireguard-tunnel')
     implementation files(localVpnAar)
     coreLibraryDesugaring "com.android.tools:desugar_jdk_libs:2.0.3"
     implementation "androidx.security:security-crypto:1.1.0-alpha06"

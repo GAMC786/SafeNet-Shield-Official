@@ -606,6 +606,13 @@ public class SafeNetVpnPlugin extends Plugin {
         try {
             String serialized = config.toString();
             FirewallConfigStore.save(getContext(), serialized);
+            if (!SafeNetWireGuardController.updateFirewall(getContext(), serialized)) {
+                call.reject(
+                    "SafeNet could not apply the updated firewall rules to the active tunnel.",
+                    "FIREWALL_CONFIG_APPLY_FAILED"
+                );
+                return;
+            }
             JSObject result = new JSObject();
             result.put("synced", true);
             result.put("firewallEnabled", config.optBoolean("firewallEnabled", false));
