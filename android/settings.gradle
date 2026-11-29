@@ -3,4 +3,8 @@ include ':capacitor-cordova-android-plugins'
 include ':wireguard-tunnel'
 project(':capacitor-cordova-android-plugins').projectDir = new File('./capacitor-cordova-android-plugins/')
 project(':wireguard-tunnel').projectDir = new File('../third_party/wireguard-android/tunnel')
+if (providers.gradleProperty('includeStrongSwanPrototype').orNull == 'true') {
+    include ':strongswan-prototype'
+    project(':strongswan-prototype').projectDir = new File('./strongswan-tunnel')
+}
 apply from: 'capacitor.settings.gradle'

@@ -87,6 +87,7 @@
 - [RevenueCat Google Play readiness](revenuecat-google-play-readiness.md) — an active RevenueCat product still needs Play credentials and a successful store-state read before release.
 - [RevenueCat Amazon D8 exclusion](revenuecat-amazon-d8-exclusion.md) — Google Play-only builds must exclude RevenueCat’s optional Amazon module and SDK at root subproject scope.
 - [Android DNS-only VPN path](wireguard-only-vpn-path.md) — the user chose local port-53 filtering instead of WireGuard; keep its remote-tunnel and encrypted-DNS limits clear.
+- [SafeNet IKEv2 prototype boundary](safenet-ikev2-prototype-boundary.md) — keep the strongSwan experiment opt-in and out of APK releases until licensing and live-server validation are approved.
 - [Android Internet Share failure boundary](android-internet-share-failure-boundary.md) — native Wi-Fi Direct and foreground-service failures must become visible errors instead of crashing the APK.
 - [Physical release verification boundary](android-physical-release-verification.md) — tagged APK publication stays independent, but physical verification requires same-commit, same-APK evidence and an observed gateway handshake.
 - [Android physical runner preflight](android-physical-runner-preflight.md) — check online self-hosted labels before queueing physical validation; otherwise publish bounded BLOCKED evidence.

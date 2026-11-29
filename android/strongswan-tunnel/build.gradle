@@ -1,0 +1,103 @@
+apply plugin: 'com.android.library'
+
+def strongSwanMain = rootProject.file(
+    "../third_party/strongswan/src/frontends/android/app/src/main")
+def sdnsSource = rootProject.file("../android/windscribe-sdns")
+def sdnsOutput = layout.buildDirectory.dir("generated/safenetsdns")
+def strongSwanNdkVersion = rootProject.ext.androidNdkVersion
+def abiSettings = [
+    "arm64-v8a": [goarch: "arm64", triple: "aarch64-linux-android"],
+    "armeabi-v7a": [goarch: "arm", triple: "armv7a-linux-androideabi"],
+    "x86": [goarch: "386", triple: "i686-linux-android"],
+    "x86_64": [goarch: "amd64", triple: "x86_64-linux-android"]
+]
+
+def buildSdnsTasks = abiSettings.collect { abi, settings ->
+    tasks.register("buildSafeNetSdns${abi.replace('-', '').replace('_', '')}", Exec) {
+        def outputDir = sdnsOutput.get().dir(abi).asFile
+        def api = rootProject.ext.minSdkVersion
+        workingDir sdnsSource
+        commandLine "go", "build", "-buildmode=c-shared", "-trimpath",
+            "-ldflags=-linkmode=external -extldflags=-Wl,-z,max-page-size=16384,-soname,libsafenetsdns.so",
+            "-o", new File(outputDir, "libsafenetsdns.so").absolutePath, "./cshared"
+        environment "GOOS", "android"
+        environment "GOARCH", settings.goarch
+        environment "CGO_ENABLED", "1"
+        inputs.dir sdnsSource
+        outputs.dir outputDir
+        doFirst {
+            def hostTag = org.gradle.internal.os.OperatingSystem.current().isWindows() ?
+                "windows-x86_64" : "linux-x86_64"
+            def clang = new File(android.sdkDirectory,
+                "ndk/${strongSwanNdkVersion}/toolchains/llvm/prebuilt/${hostTag}/bin/${settings.triple}${api}-clang")
+            if (!clang.isFile()) {
+                throw new GradleException("Android NDK compiler is missing: ${clang}")
+            }
+            environment "CC", clang.absolutePath
+            environment "CXX", clang.absolutePath + "++"
+            outputDir.mkdirs()
+        }
+    }
+}
+
+def buildSdns = tasks.register("buildSafeNetSdnsPrototype") {
+    dependsOn buildSdnsTasks
+}
+
+tasks.matching { it.name == "preBuild" }.configureEach {
+    dependsOn buildSdns
+}
+tasks.configureEach {
+    if (name.startsWith("configureNdkBuild") || name.startsWith("buildNdkBuild") ||
+        name.startsWith("externalNativeBuild")) {
+        dependsOn buildSdns
+    }
+}
+
+android {
+    namespace "org.strongswan.android"
+    compileSdk rootProject.ext.compileSdkVersion
+    ndkVersion strongSwanNdkVersion
+
+    defaultConfig {
+        minSdk rootProject.ext.minSdkVersion
+        ndk {
+            abiFilters "arm64-v8a", "armeabi-v7a", "x86", "x86_64"
+        }
+        externalNativeBuild {
+            ndkBuild {
+                arguments "APP_PLATFORM=android-${rootProject.ext.minSdkVersion}"
+                arguments "SAFENET_SDNS_LIB=${sdnsOutput.get().asFile.absolutePath}/\$(TARGET_ARCH_ABI)/libsafenetsdns.so"
+                arguments "SAFENET_SDNS_INCLUDE=${sdnsOutput.get().asFile.absolutePath}/\$(TARGET_ARCH_ABI)"
+            }
+        }
+    }
+
+    externalNativeBuild {
+        ndkBuild {
+            path new File(strongSwanMain, "jni/Android.mk")
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    sourceSets {
+        main {
+            java.srcDirs = [new File(strongSwanMain, "java")]
+            res.srcDirs = [new File(strongSwanMain, "res")]
+            manifest.srcFile file("src/main/AndroidManifest.xml")
+        }
+    }
+}
+
+dependencies {
+    implementation "androidx.appcompat:appcompat:${rootProject.ext.androidxAppCompatVersion}"
+    implementation "androidx.core:core:${rootProject.ext.androidxCoreVersion}"
+    implementation "androidx.lifecycle:lifecycle-process:2.9.4"
+    implementation "androidx.preference:preference:1.2.1"
+    implementation "androidx.localbroadcastmanager:localbroadcastmanager:1.1.0"
+    implementation "com.google.android.material:material:1.13.0"
+}
