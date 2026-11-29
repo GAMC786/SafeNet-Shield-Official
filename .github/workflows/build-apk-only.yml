@@ -137,6 +137,8 @@ jobs:
       - name: Compile Android native sources before APK packaging
         id: android-native-compile
         shell: bash
+        env:
+          GO_ROOT: ${{ runner.temp }}/safenet-wireguard-go
         run: ./scripts/check-android-native-build.sh
 
       - name: Decode release keystore
@@ -154,6 +156,7 @@ jobs:
       - name: Build signed release APK
         working-directory: android
         env:
+          GO_ROOT: ${{ runner.temp }}/safenet-wireguard-go
           ANDROID_KEYSTORE_FILE: ${{ runner.temp }}/safenet-release.keystore
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
