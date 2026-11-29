@@ -20,3 +20,9 @@ Railway's public TCP proxy cannot carry standard SOCKS5 UDP ASSOCIATE. HevSocks5
 **Why:** Standard SOCKS5 UDP needs inbound UDP. Hev's TCP fallback avoids inbound UDP but requires matching client support, and UDP-over-TCP can add latency.
 
 **How to apply:** Prefer a UDP-capable host for standard SOCKS5. Treat Railway as an option only with Hev FWD UDP-over-TCP, encrypted transport, and end-to-end tests.
+
+The user selected HevSocks5Server on a standard UDP-capable VPS rather than Railway's TCP-only extension path.
+
+**Why:** This keeps the client on standard SOCKS5 UDP ASSOCIATE instead of requiring Hev's custom UDP-over-TCP protocol.
+
+**How to apply:** Wait for the user to choose a host and approve its cost; keep the current Android VPN until the server and client path are deployed and verified.
