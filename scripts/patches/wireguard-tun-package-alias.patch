@@ -24,3 +24,10 @@ index 14c69f6..989445b 100644
 @@ -129 +138 @@ func wgTurnOn(interfaceName string, tunFd int32, settings string) int32 {
 -		wrapped = interceptor
 +		wrapped = &interceptedTunnelDevice{Interceptor: interceptor, tun: tun}
+diff --git a/tunnel/tools/CMakeLists.txt b/tunnel/tools/CMakeLists.txt
+--- a/tunnel/tools/CMakeLists.txt
++++ b/tunnel/tools/CMakeLists.txt
+@@ -10,0 +11,3 @@
++if(NOT GO_ROOT)
++    set(GO_ROOT "$ENV{GO_ROOT}")
++endif()
