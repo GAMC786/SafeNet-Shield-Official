@@ -15,8 +15,8 @@ The user later selected a full-device SOCKS5 tunnel using SafeNet's existing And
 
 **How to apply:** Do not replace or disable the current VPN until a reachable SOCKS5 endpoint can be configured and verified. Keep proxy credentials device-local and out of the app source and chat.
 
-Railway's public TCP proxy does not accept inbound UDP, so it cannot host the selected full-device SOCKS5 mode.
+Railway's public TCP proxy cannot carry standard SOCKS5 UDP ASSOCIATE. HevSocks5Server also offers its nonstandard FWD UDP-over-TCP extension, which may fit a TCP-only host if the client implements it.
 
-**Why:** SOCKS5 UDP forwarding needs inbound UDP at the proxy; no UDP-capable hosting integration is connected.
+**Why:** Standard SOCKS5 UDP needs inbound UDP. Hev's TCP fallback avoids inbound UDP but requires matching client support, and UDP-over-TCP can add latency.
 
-**How to apply:** Re-check provider protocol support before provisioning. Never present a TCP-only Railway proxy as a complete device VPN.
+**How to apply:** Prefer a UDP-capable host for standard SOCKS5. Treat Railway as an option only with Hev FWD UDP-over-TCP, encrypted transport, and end-to-end tests.
