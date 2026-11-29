@@ -3,6 +3,16 @@ apply plugin: 'com.android.application'
 def generatedFirewallSources = layout.buildDirectory.dir("generated/safenet-firewall")
 def safeNetFirewallSource = rootProject.file(
     "app/src/main/java/com/safenet/dns/DnsFirewall.java")
+def allowedPrototypeAbis = ["arm64-v8a", "x86_64"]
+def prototypeAbis = (project.findProperty("firestackPrototypeAbis") ?: allowedPrototypeAbis.join(","))
+    .toString()
+    .split(",")
+    .collect { it.trim() }
+    .findAll { !it.isEmpty() }
+
+if (prototypeAbis.isEmpty() || prototypeAbis.any { !allowedPrototypeAbis.contains(it) }) {
+    throw new GradleException("firestackPrototypeAbis must contain arm64-v8a and/or x86_64.")
+}
 
 tasks.register("copySafeNetFirewallSource", Copy) {
     from safeNetFirewallSource
@@ -24,7 +34,7 @@ android {
         // The published AAR's 32-bit libraries use 4 KB LOAD alignment.
         // Keep this compatibility-only APK to the verified 16 KB ABIs.
         ndk {
-            abiFilters "arm64-v8a", "x86_64"
+            abiFilters(*prototypeAbis)
         }
     }
 
