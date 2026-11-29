@@ -1,4 +1,4 @@
-apply plugin: 'com.android.library'
+apply plugin: 'com.android.application'
 
 def strongSwanMain = rootProject.file(
     "../third_party/strongswan/src/frontends/android/app/src/main")
@@ -60,7 +60,11 @@ android {
     ndkVersion strongSwanNdkVersion
 
     defaultConfig {
+        applicationId "com.safenet.dns.ikev2prototype"
         minSdk rootProject.ext.minSdkVersion
+        targetSdk rootProject.ext.targetSdkVersion
+        versionCode 1
+        versionName "0.1-prototype"
         ndk {
             abiFilters "arm64-v8a", "armeabi-v7a", "x86", "x86_64"
         }

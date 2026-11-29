@@ -1,7 +1,30 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
-    <application>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <application
+        android:name="org.strongswan.android.logic.StrongSwanApplication"
+        android:allowBackup="false"
+        android:label="SafeNet IKEv2 prototype"
+        android:theme="@style/ApplicationTheme">
+        <activity
+            android:name="com.safenet.dns.ikev2prototype.PrototypeActivity"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+        <activity
+            android:name="org.strongswan.android.ui.MainActivity"
+            android:exported="false" />
+        <activity
+            android:name="org.strongswan.android.ui.VpnProfileControlActivity"
+            android:exported="false" />
+        <service
+            android:name="org.strongswan.android.logic.VpnStateService"
+            android:exported="false" />
         <service
             android:name="org.strongswan.android.logic.CharonVpnService"
             android:exported="false"

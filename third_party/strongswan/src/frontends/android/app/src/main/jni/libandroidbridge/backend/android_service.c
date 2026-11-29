@@ -364,6 +364,29 @@ static bool add_dns_servers(vpnservice_builder_t *builder, ike_sa_t *ike_sa)
 	bool handled;
 	host_t *dns;
 
+#ifdef SAFENET_SDNS
+	/* Route the device's DNS requests to SafeNet's virtual resolver so the
+	 * plaintext filter can inspect them before forwarding over the tunnel. */
+	if (safenet_stamp)
+	{
+		dns = host_create_from_string("198.18.0.1", 0);
+		if (!dns || !builder->add_dns(builder, dns))
+		{
+			DESTROY_IF(dns);
+			return FALSE;
+		}
+		dns->destroy(dns);
+		dns = host_create_from_string("fd42:5341:4645::53", 0);
+		if (!dns || !builder->add_dns(builder, dns))
+		{
+			DESTROY_IF(dns);
+			return FALSE;
+		}
+		dns->destroy(dns);
+		return TRUE;
+	}
+#endif
+
 	enumerator = ike_sa->create_attribute_enumerator(ike_sa);
 	while (enumerator->enumerate(enumerator, &type, &data, &handled))
 	{
