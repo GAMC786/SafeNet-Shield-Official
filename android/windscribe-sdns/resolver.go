@@ -1,6 +1,6 @@
-// Package sdns provides a small, embeddable DNS-stamp resolver for the
-// Windscribe tunnel.  It deliberately accepts only resolver stamps; plain
-// DNS URLs and server stamps are not exposed by this API.
+// Package sdns provides the SafeNet DNS resolver used by the WireGuard
+// packet path. Resolver settings are converted to a DNS stamp before use so
+// hostname bootstrap can be pinned to an address resolved before tunnel start.
 package sdns
 
 import (
@@ -8,9 +8,12 @@ import (
 "errors"
 "fmt"
 "net"
+	"net/url"
 "strings"
 "sync"
 "time"
+	"encoding/base64"
+	"encoding/json"
 
 "github.com/AdguardTeam/dnsproxy/upstream"
 "github.com/ameshkov/dnsstamps"
@@ -20,6 +23,7 @@ import (
 const (
 defaultTimeout       = 10 * time.Second
 maxInFlightExchanges = 32
+	configStampPrefix    = "sdns://safenet-config/"
 )
 
 var (
@@ -47,9 +51,103 @@ func New(stamp string, timeout time.Duration) (*Resolver, error) {
 if stamp == "" {
 return nil, fmt.Errorf("%w: stamp is empty", ErrInvalidStamp)
 }
+	if strings.HasPrefix(stamp, configStampPrefix) {
+		var err error
+		stamp, err = stampFromConfig(stamp)
+		if err != nil {
+			return nil, err
+		}
+	}
 parsed, err := dnsstamps.NewServerStampFromString(stamp)
 if err != nil {
 return nil, fmt.Errorf("%w: %v", ErrInvalidStamp, err)
+}
+
+// ConfigStamp packages a selected SafeNet resolver for the Android
+// WireGuard bridge. The value is an internal metadata envelope, not a public
+// DNS stamp; New validates and converts it before creating an upstream.
+func ConfigStamp(config ResolverConfig) (string, error) {
+	raw, err := json.Marshal(config)
+	if err != nil {
+		return "", fmt.Errorf("%w: invalid resolver configuration", ErrInvalidStamp)
+	}
+	if len(raw) > 4096 {
+		return "", fmt.Errorf("%w: resolver configuration is too large", ErrInvalidStamp)
+	}
+	return configStampPrefix + base64.RawURLEncoding.EncodeToString(raw), nil
+}
+
+type ResolverConfig struct {
+	Type          string `json:"type"`
+	Primary       string `json:"primaryAddress"`
+	BootstrapIP   string `json:"bootstrapIp,omitempty"`
+}
+
+func stampFromConfig(encoded string) (string, error) {
+	payload, err := base64.RawURLEncoding.DecodeString(strings.TrimPrefix(encoded, configStampPrefix))
+	if err != nil || len(payload) == 0 || len(payload) > 4096 {
+		return "", fmt.Errorf("%w: resolver configuration envelope is invalid", ErrInvalidStamp)
+	}
+	var config ResolverConfig
+	if err := json.Unmarshal(payload, &config); err != nil {
+		return "", fmt.Errorf("%w: resolver configuration is invalid", ErrInvalidStamp)
+	}
+	if config.Type == "sdns" {
+		if !strings.HasPrefix(config.Primary, "sdns://") {
+			return "", fmt.Errorf("%w: selected resolver stamp is invalid", ErrInvalidStamp)
+		}
+		return config.Primary, nil
+	}
+
+	proto := dnsstamps.StampProtoTypePlain
+	port := "53"
+	host := strings.TrimSpace(config.Primary)
+	path := ""
+	switch config.Type {
+	case "plain":
+	case "dot":
+		proto = dnsstamps.StampProtoTypeTLS
+		port = "853"
+	case "doh":
+		proto = dnsstamps.StampProtoTypeDoH
+		port = "443"
+		endpoint, parseErr := url.Parse(config.Primary)
+		if parseErr != nil || endpoint.Scheme != "https" || endpoint.Hostname() == "" {
+			return "", fmt.Errorf("%w: DoH endpoint must be an HTTPS URL", ErrInvalidStamp)
+		}
+		host = endpoint.Hostname()
+		path = endpoint.EscapedPath()
+		if path == "" {
+			path = "/dns-query"
+		}
+		if endpoint.RawQuery != "" {
+			path += "?" + endpoint.RawQuery
+		}
+	default:
+		return "", fmt.Errorf("%w: unsupported resolver type %q", ErrUnsupportedStamp, config.Type)
+	}
+
+	serverIP := net.ParseIP(strings.Trim(config.BootstrapIP, "[]"))
+	if serverIP == nil {
+		// Plain resolver addresses are normally IP literals; allow IPv6 literals
+		// without a separately supplied bootstrap address.
+		if config.Type == "plain" {
+			serverIP = net.ParseIP(strings.Trim(host, "[]"))
+		}
+	}
+	if serverIP == nil {
+		return "", fmt.Errorf("%w: resolver bootstrap IP is required", ErrInvalidStamp)
+	}
+	if config.Type == "plain" {
+		host = ""
+	}
+	serverAddress := net.JoinHostPort(serverIP.String(), port)
+	return (&dnsstamps.ServerStamp{
+		Proto:        proto,
+		ServerAddrStr: serverAddress,
+		ProviderName: host,
+		Path:         path,
+	}).String(), nil
 }
 switch parsed.Proto {
 case dnsstamps.StampProtoTypeDNSCrypt,
