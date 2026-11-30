@@ -3,6 +3,7 @@ package com.safenet.firestackprototype;
 import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
+import android.app.PendingIntent;
 import android.content.Intent;
 import android.net.VpnService;
 import android.os.Build;
@@ -59,11 +60,9 @@ public final class FirestackVpnService extends VpnService {
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
         if (intent != null && ACTION_STOP.equals(intent.getAction())) {
-            tunnelExecutor.execute(() -> {
-                stopTunnel();
-                sendStatus("VPN test stopped.");
-                stopSelf(startId);
-            });
+            stopTunnel();
+            sendStatus("VPN test stopped; Android VPN interface closed.");
+            stopSelf(startId);
             return START_NOT_STICKY;
         }
         String provider = intent == null
@@ -175,10 +174,15 @@ public final class FirestackVpnService extends VpnService {
     }
 
     private Notification notification(String text) {
+        Intent stopIntent = new Intent(this, FirestackVpnService.class).setAction(ACTION_STOP);
+        PendingIntent stopPendingIntent = PendingIntent.getService(
+            this, 7402, stopIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         return new NotificationCompat.Builder(this, CHANNEL)
             .setSmallIcon(android.R.drawable.stat_sys_warning)
             .setContentTitle("SafeNet DNS VPN prototype")
             .setContentText(text)
+            .addAction(android.R.drawable.ic_media_pause, "Stop VPN test", stopPendingIntent)
             .setOngoing(true)
             .build();
     }
@@ -216,6 +220,7 @@ public final class FirestackVpnService extends VpnService {
     public void onDestroy() {
         tunnelExecutor.shutdownNow();
         stopTunnel();
+        sendStatus("VPN test stopped; Android VPN interface closed.");
         super.onDestroy();
     }
 }

@@ -133,9 +133,8 @@ public final class CompatibilityActivity extends Activity {
         run.setOnClickListener(view -> runProbe());
         startVpn.setOnClickListener(view -> requestVpnPermission());
         stopVpn.setOnClickListener(view -> {
-            startService(new Intent(this, FirestackVpnService.class)
-                .setAction(FirestackVpnService.ACTION_STOP));
-            result.setText("Stop requested.");
+            stopService(new Intent(this, FirestackVpnService.class));
+            result.setText("Stopping test. Wait for Android's VPN indicator to disappear.");
         });
     }
 
