@@ -21,6 +21,12 @@ The user named the linked control “SafeNet Private DNS (VPN Compatibility Mode
 
 **How to apply:** Use this name for the Dashboard control and related user-facing explanations.
 
+The user chose a separate SafeNet DNS Firewall Quick Settings tile that toggles the currently active IPv4 or IPv6 resolver.
+
+**Why:** The user selected toggling the active resolver instead of cycling between families or adding separate IPv4/IPv6 tiles.
+
+**How to apply:** Route the tile through the Dashboard's existing protection flow so fresh firewall sync, EULA, App Lock, Android VPN consent, and linked Private DNS confirmation remain enforced.
+
 **Fail-closed startup rule:** Before installing the Android VPN's default routes, fetch and sync the authenticated firewall snapshot to native storage. Do not start device-wide routing while the native policy is missing or still loading.
 
 **Why:** The native firewall intentionally blocks DNS when its encrypted policy snapshot is absent; enabling the VPN before the Dashboard's asynchronous sync finishes can make the whole phone appear offline.

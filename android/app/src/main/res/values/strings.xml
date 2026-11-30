@@ -11,4 +11,7 @@
     <string name="private_dns_tile_label">SafeNet Private DNS</string>
     <string name="private_dns_tile_active">Active</string>
     <string name="private_dns_tile_inactive">Tap to configure</string>
+    <string name="local_dns_tile_label">SafeNet DNS Firewall</string>
+    <string name="local_dns_tile_active">On · selected resolver</string>
+    <string name="local_dns_tile_inactive">Tap to toggle protection</string>
 </resources>

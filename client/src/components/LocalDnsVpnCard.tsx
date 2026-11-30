@@ -14,8 +14,14 @@ import { dispatchLinkedProtectionEvent, LINKED_PROTECTION_EVENTS } from "@/lib/l
 
 const LOCAL_VPN_EULA_VERSION = "2026-11-30-local-dns-firewall";
 
+declare global {
+  interface Window {
+    __safenetHandleLocalDnsTileToggle?: () => boolean | void;
+  }
+}
+
 export function LocalDnsVpnCard() {
-  const { data: dnsServers } = useDnsServers();
+  const { data: dnsServers, isLoading: dnsServersLoading } = useDnsServers();
   const firewallConfigQuery = useFirewallConfig();
   const activeDns = dnsServers?.find((server) => server.isActive);
   const localVpn = useLocalVpn();
@@ -119,6 +125,33 @@ export function LocalDnsVpnCard() {
       dispatchLinkedProtectionEvent(LINKED_PROTECTION_EVENTS.openPrivateDnsSettings);
     })();
   };
+
+  useEffect(() => {
+    window.__safenetHandleLocalDnsTileToggle = () => {
+      if (localVpn.busy || preparing) return false;
+      if (!localVpn.connected && !activeDns) {
+        if (dnsServersLoading) return false;
+        setStartError("Choose a DNS resolver before enabling phone protection.");
+        return true;
+      }
+      void (async () => {
+        const status = await localVpn.refresh();
+        if (!status) return;
+        toggle(!status.connected);
+      })();
+      return true;
+    };
+    return () => {
+      delete window.__safenetHandleLocalDnsTileToggle;
+    };
+  }, [
+    activeDns,
+    dnsServersLoading,
+    localVpn.busy,
+    localVpn.refresh,
+    localVpn.connected,
+    preparing,
+  ]);
 
   useEffect(() => {
     const handlePrivateDnsReady = () => {

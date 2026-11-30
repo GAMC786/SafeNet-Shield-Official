@@ -44,6 +44,8 @@ public class MainActivity extends BridgeActivity {
     private int smsComposeDispatchAttempts;
     private String pendingSmsRecipient = "";
     private String pendingSmsBody = "";
+    private boolean pendingLocalDnsTileToggle;
+    private int localDnsTileDispatchAttempts;
     private Runnable startupCheck;
     private long startupDeadline;
 
@@ -70,6 +72,7 @@ public class MainActivity extends BridgeActivity {
         installAppLock(webView);
         handleAppLockRecoveryIntent(getIntent());
         captureSmsComposeIntent(getIntent());
+        captureLocalDnsTileToggle(getIntent());
         webView.postDelayed(
                 () -> Log.i(
                         TAG,
@@ -83,6 +86,9 @@ public class MainActivity extends BridgeActivity {
 
         configureSystemBars(webView);
         if (pendingSmsCompose) startupHandler.postDelayed(this::dispatchPendingSmsCompose, 500L);
+        if (pendingLocalDnsTileToggle) {
+            startupHandler.postDelayed(this::dispatchPendingLocalDnsTileToggle, 500L);
+        }
     }
 
     @Override
@@ -91,7 +97,46 @@ public class MainActivity extends BridgeActivity {
         setIntent(intent);
         handleAppLockRecoveryIntent(intent);
         captureSmsComposeIntent(intent);
+        captureLocalDnsTileToggle(intent);
         dispatchPendingSmsCompose();
+        dispatchPendingLocalDnsTileToggle();
+    }
+
+    private void captureLocalDnsTileToggle(Intent intent) {
+        if (intent == null
+                || !SafeNetLocalDnsTileService.ACTION_TOGGLE.equals(intent.getAction())
+                || !intent.getBooleanExtra(
+                        SafeNetLocalDnsTileService.EXTRA_TOGGLE_LOCAL_DNS,
+                        false
+                )) {
+            return;
+        }
+        pendingLocalDnsTileToggle = true;
+        localDnsTileDispatchAttempts = 0;
+    }
+
+    private void dispatchPendingLocalDnsTileToggle() {
+        if (!pendingLocalDnsTileToggle
+                || getBridge() == null
+                || getBridge().getWebView() == null) {
+            return;
+        }
+        if (localDnsTileDispatchAttempts >= 80) {
+            pendingLocalDnsTileToggle = false;
+            Log.w(TAG, "Quick Settings DNS toggle could not reach the Dashboard");
+            return;
+        }
+        localDnsTileDispatchAttempts++;
+        getBridge().getWebView().evaluateJavascript(
+                "(function(){const handler=window.__safenetHandleLocalDnsTileToggle;" +
+                        "if(typeof handler==='function'){return handler()===false?false:true;}return false;})()",
+                value -> {
+                    if ("true".equals(value)) {
+                        pendingLocalDnsTileToggle = false;
+                    } else if (pendingLocalDnsTileToggle) {
+                        startupHandler.postDelayed(this::dispatchPendingLocalDnsTileToggle, 250L);
+                    }
+                });
     }
 
     private void captureSmsComposeIntent(Intent intent) {

@@ -50,6 +50,18 @@ public final class AppLockActivity extends LockLockActivity {
 
     @Override
     protected boolean onAuthenticationSucceeded() {
+        if (getIntent().getBooleanExtra(
+                AppLockManager.EXTRA_AFTER_UNLOCK_LOCAL_DNS_TILE,
+                false
+        )) {
+            startActivity(
+                    new Intent(this, MainActivity.class)
+                            .setAction(SafeNetLocalDnsTileService.ACTION_TOGGLE)
+                            .putExtra(SafeNetLocalDnsTileService.EXTRA_TOGGLE_LOCAL_DNS, true)
+                            .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            );
+            return true;
+        }
         if (!getIntent().getBooleanExtra(
                 AppLockManager.EXTRA_OPEN_DASHBOARD_AFTER_AUTH,
                 false

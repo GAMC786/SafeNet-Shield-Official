@@ -44,6 +44,9 @@ class SafeNetLocalVpnService : VpnService() {
         @JvmStatic fun shouldRecover(context: Context): Boolean =
             context.getSharedPreferences("safenet_local_vpn", Context.MODE_PRIVATE)
                 .getBoolean("enabled", false)
+        @JvmStatic fun requestTileRefresh(context: Context) {
+            SafeNetLocalDnsTileService.requestTileRefresh(context)
+        }
         private const val CHANNEL = "safenet-local-vpn"
     }
 
@@ -167,6 +170,7 @@ class SafeNetLocalVpnService : VpnService() {
             tunnel = Bridge.newTunnel(engineDescriptor.detachFd().toLong(), 1500L, "RELAY", FlowHandler())
             dnscryptResolver = Bridge.newDnscryptResolver()
             running = true
+            requestTileRefresh(this)
         } catch (error: Exception) {
             lastError = error.message ?: "The local packet engine could not start."
             stopTunnel()
@@ -501,6 +505,7 @@ class SafeNetLocalVpnService : VpnService() {
     private fun stopTunnel() {
         if (!stopped.compareAndSet(false, true)) return
         running = false
+        requestTileRefresh(this)
         runCatching { tunnel?.stop() }
         tunnel = null
         dnscryptResolver = null
