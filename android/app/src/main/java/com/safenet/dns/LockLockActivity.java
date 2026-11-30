@@ -476,11 +476,11 @@ public class LockLockActivity extends FragmentActivity {
             AppLockManager.allowTemporaryUnlock(this, lockedPackage);
         }
         if (getIntent().getBooleanExtra(AppLockManager.EXTRA_AFTER_UNLOCK_PRIVATE_DNS, false)) {
-            if (!SafeNetPrivateDnsTileService.applyExpectedHostname(this)) {
+            if (!SafeNetPrivateDnsController.applyExpectedHostname(this)) {
                 try {
                     startActivity(new Intent("android.settings.PRIVATE_DNS_SETTINGS"));
                 } catch (RuntimeException ignored) {
-                    // The tile's settings fallback is handled by the system.
+                    // Keep the protected system setting under Android's control.
                 }
             }
         }

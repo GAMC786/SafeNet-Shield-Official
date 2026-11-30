@@ -16,6 +16,8 @@ import java.util.Locale;
 public final class SafeNetPrivateDnsController {
     private static final String PRIVATE_DNS_MODE = "private_dns_mode";
     private static final String PRIVATE_DNS_SPECIFIER = "private_dns_specifier";
+    private static final String PREFS_NAME = "safenet_private_dns_tile";
+    private static final String EXPECTED_HOSTNAME_KEY = "expected_hostname";
 
     public enum ApplyResult {
         APPLIED,
@@ -27,6 +29,20 @@ public final class SafeNetPrivateDnsController {
     }
 
     private SafeNetPrivateDnsController() {}
+
+    public static void rememberExpectedHostname(Context context, String hostname) {
+        String normalized = normalizeHostname(hostname);
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putString(EXPECTED_HOSTNAME_KEY, normalized == null ? "" : normalized)
+            .apply();
+    }
+
+    public static boolean applyExpectedHostname(Context context) {
+        String expectedHostname = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getString(EXPECTED_HOSTNAME_KEY, "");
+        return apply(context, expectedHostname) == ApplyResult.APPLIED;
+    }
 
     public static boolean canWrite(Context context) {
         return Build.VERSION.SDK_INT >= Build.VERSION_CODES.P
