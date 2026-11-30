@@ -590,6 +590,13 @@ test("AdGuard DNS preset uses its official encrypted default resolver", () => {
 
 test("Android firewall storage replaces an unusable Keystore key and retries securely", () => {
   assert.match(firewallConfigStoreSource, /Cipher\.getInstance\("AES\/GCM\/NoPadding"\)/);
+  assert.match(firewallConfigStoreSource, /cipher\.init\(Cipher\.ENCRYPT_MODE, getKey\(\)\)/);
+  assert.match(firewallConfigStoreSource, /byte\[\] iv = cipher\.getIV\(\)/);
+  assert.doesNotMatch(
+    firewallConfigStoreSource,
+    /cipher\.init\(Cipher\.ENCRYPT_MODE,\s*getKey\(\),\s*new GCMParameterSpec/,
+  );
+  assert.doesNotMatch(firewallConfigStoreSource, /new SecureRandom\(\)\.nextBytes\(iv\)/);
   assert.match(firewallConfigStoreSource, /KeyStore\.SecretKeyEntry/);
   assert.match(firewallConfigStoreSource, /keyStore\.deleteEntry\(KEY_ALIAS\)/);
   assert.match(

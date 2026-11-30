@@ -10,7 +10,6 @@ import android.util.Log;
 import java.security.InvalidKeyException;
 import java.nio.charset.StandardCharsets;
 import java.security.KeyStore;
-import java.security.SecureRandom;
 
 import javax.crypto.Cipher;
 import javax.crypto.KeyGenerator;
@@ -144,9 +143,13 @@ final class FirewallConfigStore {
 
     private static byte[] encrypt(String serialized) throws Exception {
         Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
-        byte[] iv = new byte[IV_BYTES];
-        new SecureRandom().nextBytes(iv);
-        cipher.init(Cipher.ENCRYPT_MODE, getKey(), new GCMParameterSpec(GCM_TAG_BITS, iv));
+        // Android Keystore requires it to generate the nonce when randomized
+        // encryption is enabled (the default for keys created above).
+        cipher.init(Cipher.ENCRYPT_MODE, getKey());
+        byte[] iv = cipher.getIV();
+        if (iv == null || iv.length != IV_BYTES) {
+            throw new IllegalStateException("Android Keystore returned an invalid firewall encryption IV.");
+        }
         byte[] encrypted = cipher.doFinal(serialized.getBytes(StandardCharsets.UTF_8));
         byte[] payload = new byte[iv.length + encrypted.length];
         System.arraycopy(iv, 0, payload, 0, iv.length);
