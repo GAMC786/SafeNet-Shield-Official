@@ -384,7 +384,7 @@ test("the soundtrack starts off and can be enabled from the Dashboard", () => {
 
 test("the Dashboard uses Android's built-in SafeNet Private DNS control", () => {
   assert.match(dashboardSource, /<PrivateDnsCard localVpnConnected=\{localVpn\.connected\} onStopLocalVpn=\{localVpn\.stop\}\s*\/>/);
-  assert.match(privateDnsCardSource, /SafeNet Private DNS/);
+  assert.match(privateDnsCardSource, /SafeNet Private DNS \(VPN Compatibility Mode\)/);
   assert.match(privateDnsCardSource, /Android may ask you to confirm Private DNS/);
   assert.match(privateDnsCardSource, /The switches are linked/);
   assert.match(privateDnsCardSource, /useDnsServers/);

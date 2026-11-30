@@ -15,6 +15,12 @@ The user chose linked SafeNet Private DNS and local VPN controls, accepting Andr
 
 **How to apply:** Preserve an already-active Android hostname, start routing only after confirmation and firewall sync, and never claim both protections are off until Android reports Private DNS is off.
 
+The user named the linked control “SafeNet Private DNS (VPN Compatibility Mode).”
+
+**Why:** The user specified this exact product label.
+
+**How to apply:** Use this name for the Dashboard control and related user-facing explanations.
+
 **Fail-closed startup rule:** Before installing the Android VPN's default routes, fetch and sync the authenticated firewall snapshot to native storage. Do not start device-wide routing while the native policy is missing or still loading.
 
 **Why:** The native firewall intentionally blocks DNS when its encrypted policy snapshot is absent; enabling the VPN before the Dashboard's asynchronous sync finishes can make the whole phone appear offline.

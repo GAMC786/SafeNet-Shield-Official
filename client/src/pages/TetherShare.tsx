@@ -734,7 +734,7 @@ export default function TetherShare() {
             </p>
             <p className="text-xs leading-5 text-amber-200/80">
               Internet Share is an explicit proxy, not a full-device VPN. Connected devices
-              must be configured to use one of these endpoints. SafeNet Private DNS protects
+              must be configured to use one of these endpoints. SafeNet Private DNS (VPN Compatibility Mode) protects
               the phone through Android&apos;s system DNS setting rather than transparently
               routing every client app.
             </p>

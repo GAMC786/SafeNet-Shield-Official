@@ -178,7 +178,7 @@ export function PrivateDnsCard({
         ? localVpnConnected
           ? `Private DNS and SafeNet VPN are active together${privateDns.status?.running ? "" : " · keeping Android's existing hostname"}. Android DNS-over-TLS may bypass SafeNet domain filtering.`
           : privateDns.status?.running
-            ? "SafeNet Private DNS is active on this phone."
+            ? "SafeNet Private DNS (VPN Compatibility Mode) is active on this phone."
             : `Android Private DNS is active${privateDns.status?.hostname ? ` · ${privateDns.status.hostname}` : ""}. SafeNet will keep this hostname.`
         : privateDns.expectedHostname
           ? "Off · switch on to configure Android Private DNS."
@@ -205,7 +205,7 @@ export function PrivateDnsCard({
           <div>
             <div className="flex items-center gap-2 text-sm font-semibold">
               <ShieldCheck className="h-4 w-4 text-primary" />
-              SafeNet Private DNS
+              SafeNet Private DNS (VPN Compatibility Mode)
             </div>
             <p className="mt-1 text-xs text-muted-foreground">
               The switches are linked. Android may ask you to confirm Private DNS before SafeNet starts its VPN.
@@ -226,7 +226,7 @@ export function PrivateDnsCard({
           <Switch
             id="private-dns-protection"
             aria-describedby="private-dns-protection-status"
-            aria-label="SafeNet Private DNS"
+            aria-label="SafeNet Private DNS (VPN Compatibility Mode)"
             checked={privateDnsActive}
             disabled={!privateDns.supported || privateDns.isBusy || privateDns.status?.mode === "unknown"}
             onCheckedChange={handleToggle}

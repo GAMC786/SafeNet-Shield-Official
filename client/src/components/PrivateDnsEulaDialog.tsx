@@ -29,15 +29,15 @@ export function PrivateDnsEulaDialog({
         <AlertDialogHeader>
           <AlertDialogTitle className="flex items-center gap-2">
             <ShieldCheck className="h-5 w-5 text-primary" />
-            SafeNet Private DNS EULA
+            SafeNet Private DNS (VPN Compatibility Mode) EULA
           </AlertDialogTitle>
           <AlertDialogDescription asChild>
             <div className="max-h-[55vh] space-y-4 overflow-y-auto pr-2 text-left text-sm leading-6">
               <p>
-                SafeNet Private DNS uses Android&apos;s system Private DNS
-                setting to send DNS requests over encrypted DNS-over-TLS to the
-                hostname you selected. SafeNet does not create or replace an
-                Android VPN connection.
+                SafeNet Private DNS (VPN Compatibility Mode) uses Android&apos;s
+                system Private DNS setting to send DNS requests over encrypted
+                DNS-over-TLS to the hostname you selected. It can run alongside
+                SafeNet&apos;s local DNS VPN, which is not a remote VPN server.
               </p>
               <p>
                 Android controls the setting and only one Private DNS provider
