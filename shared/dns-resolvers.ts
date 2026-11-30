@@ -81,6 +81,17 @@ export type DnsResolverIpVariant = {
   secondaryAddress: string;
 };
 
+export const DNS_ADGUARD_RESOLVER_PRESETS: readonly DnsResolverPreset[] = [
+  {
+    name: "AdGuard DNS",
+    type: "dot",
+    ipVersion: "ipv4",
+    primaryAddress: "dns.adguard-dns.com",
+    secondaryAddress: null,
+    description: "AdGuard's standard resolver blocks ads, trackers, and phishing over encrypted DNS-over-TLS.",
+  },
+];
+
 /**
  * Fixed family-safe resolver configurations that can be activated by SafeNet.
  * NextDNS is listed separately because its profile-specific encrypted hostname
@@ -101,7 +112,7 @@ export const DNS_FAMILY_RESOLVER_PRESETS: readonly DnsResolverPreset[] = [
     ipVersion: "ipv4",
     primaryAddress: "family.adguard-dns.com",
     secondaryAddress: null,
-    description: "The same family filters over encrypted DNS for Android Private DNS.",
+    description: "AdGuard family protection over encrypted DNS-over-TLS.",
   },
   {
     name: "Control D (Family)",

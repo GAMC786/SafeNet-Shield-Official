@@ -20,6 +20,7 @@ const goResolver = read("../android/windscribe-sdns/resolver.go");
 const firewallPage = read("../client/src/pages/Firewall.tsx");
 const dnscryptBridge = read("../android/local-vpn-bridge/dnscrypt.go");
 const privateDnsHook = read("../client/src/hooks/use-private-dns.ts");
+const dnsResolvers = read("../shared/dns-resolvers.ts");
 const vpnUiInstrumentation = read("../android/app/src/androidTest/java/com/safenet/dns/SafeNetVpnUiInstrumentationTest.java");
 const androidSmokeTest = read("../scripts/android-smoke-test.sh");
 
@@ -72,6 +73,8 @@ test("local VPN routes phone traffic through SafeNet DNS and Firewall without a 
   assert.match(plugin, /VpnService\.prepare/);
   assert.match(plugin, /SafeNetLocalVpnService\.ACTION_START/);
   assert.match(goResolver, /upstream\.AddressToUpstream/);
+  assert.match(dnsResolvers, /primaryAddress: "dns\.adguard-dns\.com"/);
+  assert.match(service, /"dot" -> dotQuery/);
 });
 
 test("Dashboard VPN syncs the current firewall policy before starting device-wide routes", () => {

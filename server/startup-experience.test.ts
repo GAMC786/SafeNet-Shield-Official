@@ -582,6 +582,12 @@ test("NextDNS family presets use the supplied official IPv4 and IPv6 addresses",
   }
 });
 
+test("AdGuard DNS preset uses its official encrypted default resolver", () => {
+  assert.match(dnsResolversSource, /name: "AdGuard DNS"/);
+  assert.match(dnsResolversSource, /primaryAddress: "dns\.adguard-dns\.com"/);
+  assert.match(dnsResolversSource, /AdGuard's standard resolver blocks ads, trackers, and phishing/);
+});
+
 test("Android firewall storage replaces an unusable Keystore key and retries securely", () => {
   assert.match(firewallConfigStoreSource, /Cipher\.getInstance\("AES\/GCM\/NoPadding"\)/);
   assert.match(firewallConfigStoreSource, /KeyStore\.SecretKeyEntry/);

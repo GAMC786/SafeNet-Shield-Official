@@ -9,20 +9,8 @@ The user chose to replace the Android WireGuard tunnel with SafeNet's local DNS-
 
 **How to apply:** Expose one Android VPN control for the local DNS filter, require Android VPN consent, show its live state and bypass limits, and never describe it as a remote VPN.
 
-The user later selected a full-device SOCKS5 tunnel using SafeNet's existing Android VPN engine, but confirmed no SOCKS5 server is available and chose to keep the current VPN until one is ready.
+The user has now reaffirmed DNS and Firewall protection only and specified AdGuard DNS.io as the resolver through SafeNet's local Android VPN. Do not require a WireGuard peer or remote VPN server.
 
-**Why:** Tun2Socks is a client-side packet-to-proxy engine, not a proxy server; switching without an endpoint could leave the phone without connectivity.
+**Why:** The user chose local DNS and firewall protection rather than a remote tunnel and requested AdGuard DNS with SafeNet's firewall.
 
-**How to apply:** Do not replace or disable the current VPN until a reachable SOCKS5 endpoint can be configured and verified. Keep proxy credentials device-local and out of the app source and chat.
-
-Railway's public TCP proxy cannot carry standard SOCKS5 UDP ASSOCIATE. HevSocks5Server also offers its nonstandard FWD UDP-over-TCP extension, which may fit a TCP-only host if the client implements it.
-
-**Why:** Standard SOCKS5 UDP needs inbound UDP. Hev's TCP fallback avoids inbound UDP but requires matching client support, and UDP-over-TCP can add latency.
-
-**How to apply:** Prefer a UDP-capable host for standard SOCKS5. Treat Railway as an option only with Hev FWD UDP-over-TCP, encrypted transport, and end-to-end tests.
-
-The user selected HevSocks5Server on a standard UDP-capable VPS rather than Railway's TCP-only extension path.
-
-**Why:** This keeps the client on standard SOCKS5 UDP ASSOCIATE instead of requiring Hev's custom UDP-over-TCP protocol.
-
-**How to apply:** Wait for the user to choose a host and approve its cost; keep the current Android VPN until the server and client path are deployed and verified.
+**How to apply:** Use the official AdGuard DNS endpoint through the local VPN's protected resolver sockets, sync the firewall snapshot before starting routes, and describe that no remote VPN server or IP-hiding tunnel is provided.
