@@ -634,7 +634,7 @@ test("Android Dashboard exposes local DNS and Firewall protection states", () =>
     "utf8",
   );
   assert.match(dashboardSource, /<LocalDnsVpnCard \/>/);
-  assert.match(localDnsVpnSource, /SafeNet DNS and Firewall/);
+  assert.match(localDnsVpnSource, /SafeNet VPN\+DNS\+Firewall/);
   assert.match(localDnsVpnSource, /local Android VPN interface/);
   assert.match(localDnsVpnSource, /does not connect to a remote VPN server/);
   assert.match(localDnsVpnSource, /localVpn\.shouldRecover/);

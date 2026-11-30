@@ -135,7 +135,7 @@ export function LocalDnsVpnCard() {
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2 text-sm font-semibold">
             <ShieldCheck className="h-4 w-4 text-cyan-300" />
-            SafeNet DNS and Firewall
+            SafeNet VPN+DNS+Firewall
           </div>
           <Badge variant="outline" className={localVpn.connected
             ? "border-emerald-400/40 bg-emerald-400/10 text-emerald-300"
@@ -152,7 +152,7 @@ export function LocalDnsVpnCard() {
             checked={localVpn.connected}
             disabled={!localVpn.supported || preparing || localVpn.busy || (!activeDns && !localVpn.connected)}
             onCheckedChange={toggle}
-            aria-label="SafeNet DNS and Firewall protection"
+            aria-label="SafeNet VPN+DNS+Firewall"
             data-testid="switch-local-dns-vpn"
           />
         </div>
