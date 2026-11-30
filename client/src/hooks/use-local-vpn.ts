@@ -86,6 +86,7 @@ export function useLocalVpn() {
 
   return {
     supported,
+    statusReady: status !== null,
     connected: status?.connected === true,
     shouldRecover: status?.shouldRecover === true,
     busy,

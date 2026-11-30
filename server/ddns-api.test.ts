@@ -236,6 +236,39 @@ test("DDNS scheduler does not write to a provider inside the configured interval
   }
 });
 
+test("paused DDNS entries produce no provider writes", async () => {
+  const { checkAndUpdateDdns } = await import("./ddns-service");
+  const updater: DdnsUpdater = {
+    id: 101,
+    hostname: "home.example.test",
+    provider: "duckdns",
+    apiKey: "test-token",
+    customUrl: null,
+    lastIpAddress: "198.51.100.20",
+    lastUpdateTime: new Date(Date.now() - 7200 * 1000),
+    lastFailureMessage: null,
+    lastFailureTime: null,
+    isEnabled: false,
+    updateInterval: 60000,
+  };
+  let providerRequests = 0;
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => {
+    providerRequests += 1;
+    return new Response("OK", { status: 200 });
+  };
+  try {
+    const results = await checkAndUpdateDdns("198.51.100.21", {
+      getDdnsUpdaters: async () => [updater],
+      updateDdnsIpInfo: async () => updater,
+    });
+    assert.deepEqual(results, []);
+    assert.equal(providerRequests, 0);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
 test("DDNS scheduler writes to an elapsed provider interval independently of status reads", async () => {
   const { checkAndUpdateDdns } = await import("./ddns-service");
   const currentIp = "198.51.100.20";

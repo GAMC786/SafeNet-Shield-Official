@@ -149,7 +149,10 @@ export default function TetherShare() {
     emptyResolver,
   );
   const [selectedResolverProtocol, setSelectedResolverProtocol] = useState<DnsServer["type"]>("plain");
-  const [shareMode, setShareMode] = useState<TetherShareMode>("local_network");
+  const [shareMode, setShareMode] = usePersistentState<TetherShareMode>(
+    "safenet-tether-share-mode",
+    "local_network",
+  );
   const isResolverMutating = createResolver.isPending ||
     updateResolver.isPending ||
     deleteResolver.isPending ||

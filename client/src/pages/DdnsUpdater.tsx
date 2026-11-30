@@ -15,6 +15,7 @@ import { Switch } from "@/components/ui/switch";
 import { cn } from "@/lib/utils";
 import { useToast } from "@/hooks/use-toast";
 import { usePersistentState } from "@/hooks/use-persistent-state";
+import { useLocalVpn } from "@/hooks/use-local-vpn";
 
 function getDdnsHostnameUrl(hostname: string): string {
   const normalizedHostname = hostname.trim();
@@ -28,6 +29,7 @@ export default function DdnsUpdater() {
   const cloudflareStatus = useCloudflareStatus();
   const { data: publicIpData } = usePublicIp();
   const { data: dnsServers } = useDnsServers();
+  const localVpn = useLocalVpn();
   const createUpdater = useCreateDdnsUpdater();
   const deleteUpdater = useDeleteDdnsUpdater();
   const updateUpdater = useUpdateDdnsUpdater();
@@ -46,8 +48,13 @@ export default function DdnsUpdater() {
     message: string;
     testedAt: number;
   }>>({});
+  const [linkedDdnsStates, setLinkedDdnsStates] = usePersistentState<Record<string, boolean> | null>(
+    "safenet-protection-ddns-original-states",
+    null,
+  );
   const activeDnsServer = dnsServers?.find((server) => server.isActive);
   const lastPushedClientIp = useRef<Record<number, string>>({});
+  const protectionPausesDdns = localVpn.statusReady && !localVpn.connected && linkedDdnsStates !== null;
 
   useEffect(() => {
     const clientIp = publicIpData?.ip;
@@ -65,13 +72,33 @@ export default function DdnsUpdater() {
     }
   }, [publicIpData?.ip, updateDdnsUpdaterWithIp.mutateAsync, updaters]);
 
-  const isAutoMode = Boolean(updaters?.length && updaters.every((updater) => updater.isEnabled !== false));
+  const preferredEnabled = (id: number, current: boolean | null) =>
+    protectionPausesDdns
+      ? linkedDdnsStates?.[String(id)] ?? (current !== false)
+      : current !== false;
+  const isAutoMode = Boolean(
+    updaters?.length && updaters.every((updater) => preferredEnabled(updater.id, updater.isEnabled)),
+  );
   const [isSwitchingToAuto, setIsSwitchingToAuto] = useState(false);
 
   const handleAutoModeToggle = async (nextAutoMode: boolean) => {
     if (!updaters?.length || isSwitchingToAuto || nextAutoMode === isAutoMode) return;
     setIsSwitchingToAuto(true);
     try {
+      if (linkedDdnsStates !== null) {
+        setLinkedDdnsStates(Object.fromEntries(
+          updaters.map((updater) => [String(updater.id), nextAutoMode]),
+        ));
+        if (protectionPausesDdns) {
+          toast({
+            title: nextAutoMode ? "DDNS will resume with protection" : "DDNS will stay paused",
+            description: nextAutoMode
+              ? "Your preference is saved and will take effect when SafeNet protection turns on."
+              : "Your preference is saved; DDNS will remain paused while protection is off.",
+          });
+          return;
+        }
+      }
       for (const updater of updaters) {
         if ((updater.isEnabled !== false) !== nextAutoMode) {
           await updateUpdater.mutateAsync({
@@ -465,6 +492,14 @@ export default function DdnsUpdater() {
           </DialogContent>
         </Dialog>
       </div>
+
+      {protectionPausesDdns && (
+        <CyberCard className="border-amber-300/20 bg-amber-300/5">
+          <p className="text-sm text-amber-100">
+            DDNS updates are paused because SafeNet VPN+DNS+Firewall is off. Your automatic-update choices are saved and will be restored when protection turns on.
+          </p>
+        </CyberCard>
+      )}
 
       {isLoading ? (
         <CyberCard className="text-center py-8 text-muted-foreground">Loading...</CyberCard>

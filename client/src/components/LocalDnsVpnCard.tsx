@@ -27,6 +27,7 @@ export function LocalDnsVpnCard() {
   const localVpn = useLocalVpn();
   const appliedResolverKey = useRef<string | null>(null);
   const recoveryAttemptedKey = useRef<string | null>(null);
+  const linkedStateRef = useRef<boolean | null>(null);
   const startInFlightRef = useRef(false);
   const [eulaOpen, setEulaOpen] = useState(false);
   const [preparing, setPreparing] = useState(false);

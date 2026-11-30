@@ -13,6 +13,7 @@ import { useFirewallConfig } from "@/hooks/use-firewall-config";
 import * as Sentry from "@sentry/react";
 import { captureGlitchTipException } from "./lib/glitchtip";
 import { NetworkStatusBanner } from "@/components/NetworkStatusBanner";
+import { ProtectionFollowCoordinator } from "@/components/ProtectionFollowCoordinator";
 import { PullToRefresh } from "@/components/PullToRefresh";
 import { ArrowLeft } from "lucide-react";
 import { useCallback } from "react";
@@ -104,7 +105,12 @@ function MainLayout() {
 
 function AppContent() {
   useFirewallConfig();
-  return <MainLayout />;
+  return (
+    <>
+      <ProtectionFollowCoordinator />
+      <MainLayout />
+    </>
+  );
 }
 
 function AuthBackButton({
