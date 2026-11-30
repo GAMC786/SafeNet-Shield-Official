@@ -10,6 +10,7 @@ import { useLocalVpn } from "@/hooks/use-local-vpn";
 import { SafeNetVpn } from "@/hooks/use-vpn";
 import { enqueueNativeCommand } from "@/lib/native-command-queue";
 import { usePersistentState } from "@/hooks/use-persistent-state";
+import { dispatchLinkedProtectionEvent, LINKED_PROTECTION_EVENTS } from "@/lib/linked-protection-events";
 
 const LOCAL_VPN_EULA_VERSION = "2026-11-30-local-dns-firewall";
 
@@ -20,9 +21,11 @@ export function LocalDnsVpnCard() {
   const localVpn = useLocalVpn();
   const appliedResolverKey = useRef<string | null>(null);
   const recoveryAttemptedKey = useRef<string | null>(null);
+  const startInFlightRef = useRef(false);
   const [eulaOpen, setEulaOpen] = useState(false);
   const [preparing, setPreparing] = useState(false);
   const [startError, setStartError] = useState<string | null>(null);
+  const [pendingStartMode, setPendingStartMode] = useState<"ensure-private-dns" | "start" | null>(null);
   const [acceptedEulaVersion, setAcceptedEulaVersion] = usePersistentState<string | null>(
     "safenet-local-vpn-eula-version",
     null,
@@ -33,7 +36,8 @@ export function LocalDnsVpnCard() {
     : null;
 
   const start = async () => {
-    if (!activeDns) return;
+    if (!activeDns || startInFlightRef.current) return;
+    startInFlightRef.current = true;
     setPreparing(true);
     setStartError(null);
     try {
@@ -56,6 +60,7 @@ export function LocalDnsVpnCard() {
     } catch (error) {
       setStartError(error instanceof Error ? error.message : "Could not prepare phone DNS protection.");
     } finally {
+      startInFlightRef.current = false;
       setPreparing(false);
     }
   };
@@ -77,7 +82,7 @@ export function LocalDnsVpnCard() {
     }
     recoveryAttemptedKey.current = resolverKey;
     appliedResolverKey.current = resolverKey;
-    void start();
+    dispatchLinkedProtectionEvent(LINKED_PROTECTION_EVENTS.ensurePrivateDns);
   }, [
     activeDns,
     localVpn.busy,
@@ -98,14 +103,35 @@ export function LocalDnsVpnCard() {
     if (enabled) {
       if (!activeDns) return;
       if (acceptedEulaVersion !== LOCAL_VPN_EULA_VERSION) {
+        setPendingStartMode("ensure-private-dns");
+        setEulaOpen(true);
+        return;
+      }
+      dispatchLinkedProtectionEvent(LINKED_PROTECTION_EVENTS.ensurePrivateDns);
+      return;
+    }
+    void (async () => {
+      const stopped = await localVpn.stop();
+      if (!stopped || stopped.connected) {
+        setStartError("SafeNet could not confirm the VPN stopped. Private DNS settings were not opened.");
+        return;
+      }
+      dispatchLinkedProtectionEvent(LINKED_PROTECTION_EVENTS.openPrivateDnsSettings);
+    })();
+  };
+
+  useEffect(() => {
+    const handlePrivateDnsReady = () => {
+      if (acceptedEulaVersion !== LOCAL_VPN_EULA_VERSION) {
+        setPendingStartMode("start");
         setEulaOpen(true);
         return;
       }
       void start();
-      return;
-    }
-    void localVpn.stop();
-  };
+    };
+    window.addEventListener(LINKED_PROTECTION_EVENTS.privateDnsReady, handlePrivateDnsReady);
+    return () => window.removeEventListener(LINKED_PROTECTION_EVENTS.privateDnsReady, handlePrivateDnsReady);
+  }, [acceptedEulaVersion, activeDns, resolverKey, localVpn.connected]);
 
   const statusText = !localVpn.supported
     ? "Available in the SafeNet Android app."
@@ -124,11 +150,17 @@ export function LocalDnsVpnCard() {
       <LocalVpnEulaDialog
         open={eulaOpen}
         onOpenChange={setEulaOpen}
-        onCancel={() => setEulaOpen(false)}
+        onCancel={() => {
+          setPendingStartMode(null);
+          setEulaOpen(false);
+        }}
         onAccept={() => {
           setAcceptedEulaVersion(LOCAL_VPN_EULA_VERSION);
           setEulaOpen(false);
-          void start();
+          const mode = pendingStartMode;
+          setPendingStartMode(null);
+          if (mode === "start") void start();
+          else dispatchLinkedProtectionEvent(LINKED_PROTECTION_EVENTS.ensurePrivateDns);
         }}
       />
       <div className="space-y-3 rounded-lg border border-cyan-300/20 bg-cyan-300/5 p-4">
@@ -158,8 +190,9 @@ export function LocalDnsVpnCard() {
         </div>
         <p className="text-xs text-muted-foreground">
           SafeNet uses a local Android VPN interface to filter DNS and enforce supported firewall
-          rules. It does not connect to a remote VPN server or hide your public IP. Apps that use
-          their own encrypted DNS may bypass DNS filtering.
+          rules. It does not connect to a remote VPN server or hide your public IP. Enabling either
+          protection enables the other after Android confirms Private DNS. Apps that use encrypted
+          DNS may bypass SafeNet domain filtering.
         </p>
         {(startError || localVpn.error || (localVpn.supported && !activeDns && !localVpn.connected)) && (
           <p role="status" data-testid="local-dns-vpn-error" className="text-xs text-amber-200">

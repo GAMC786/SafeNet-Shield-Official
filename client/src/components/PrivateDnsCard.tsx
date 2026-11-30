@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useSafeNetUser as useUser } from "@/lib/safenet-auth";
 import { apiFetch } from "@/lib/api";
 import { Globe2, ShieldCheck } from "lucide-react";
@@ -12,8 +12,15 @@ import { usePrivateDns, SAFE_NET_PRIVATE_DNS_EULA_VERSION } from "@/hooks/use-pr
 import { useDnsServers } from "@/hooks/use-dns";
 import { usePersistentState } from "@/hooks/use-persistent-state";
 import type { DnsServer } from "@shared/schema";
+import { dispatchLinkedProtectionEvent, LINKED_PROTECTION_EVENTS } from "@/lib/linked-protection-events";
 
-export function PrivateDnsCard({ localVpnConnected }: { localVpnConnected: boolean }) {
+export function PrivateDnsCard({
+  localVpnConnected,
+  onStopLocalVpn,
+}: {
+  localVpnConnected: boolean;
+  onStopLocalVpn: () => Promise<{ connected: boolean } | null>;
+}) {
   const { isLoaded: authLoaded, isSignedIn } = useUser();
   const { data: dnsServers } = useDnsServers();
   const activeDns = dnsServers?.find((server) => server.isActive);
@@ -43,46 +50,117 @@ export function PrivateDnsCard({ localVpnConnected }: { localVpnConnected: boole
     "safenet-private-dns-eula-version",
     null,
   );
+  const stopLocalVpnRef = useRef(onStopLocalVpn);
+  useEffect(() => {
+    stopLocalVpnRef.current = onStopLocalVpn;
+  }, [onStopLocalVpn]);
+
+  const stopLocalVpnBeforeSettings = async () => {
+    const stopped = await onStopLocalVpn();
+    if (!stopped || stopped.connected) {
+      setMessage("SafeNet could not confirm the VPN stopped. Private DNS settings were not opened.");
+      return false;
+    }
+    return true;
+  };
 
   const enablePrivateDns = async () => {
     setMessage(null);
+    const currentStatus = privateDns.status && privateDns.status.mode !== "unknown"
+      ? privateDns.status
+      : await privateDns.refresh();
+    if (currentStatus?.mode === "hostname" && currentStatus.hostname) {
+      dispatchLinkedProtectionEvent(LINKED_PROTECTION_EVENTS.privateDnsReady);
+      return true;
+    }
+    if (!(await stopLocalVpnBeforeSettings())) return false;
     if (!privateDns.expectedHostname) {
       setMessage("Choose a DNS server with a hostname supported by Android Private DNS.");
-      return;
+      return false;
     }
     try {
-      const result = privateDns.status?.oneTapAvailable
+      const result = currentStatus?.oneTapAvailable
         ? await privateDns.applyOneTap()
         : await privateDns.openSettings();
       setMessage(result?.message ?? `Select ${privateDns.expectedHostname} in Android Private DNS settings.`);
+      const ready = result?.mode === "hostname" && Boolean(result.hostname);
+      if (ready) dispatchLinkedProtectionEvent(LINKED_PROTECTION_EVENTS.privateDnsReady);
+      return ready;
     } catch {
       setMessage(`Open Android Private DNS settings and select ${privateDns.expectedHostname}.`);
+      return false;
     }
   };
+
+  const openPrivateDnsSettings = async () => {
+    try {
+      const result = await privateDns.openSettings();
+      setMessage(result?.message ?? "Use Android Private DNS settings to change the provider.");
+    } catch {
+      setMessage("Android Private DNS settings could not be opened.");
+    }
+  };
+
+  const configurePrivateDnsSettings = async () => {
+    if (!(await stopLocalVpnBeforeSettings())) return;
+    try {
+      const result = await privateDns.openSettings();
+      setMessage(result?.message ?? "Use Android Private DNS settings to confirm the hostname.");
+      if (result?.mode === "hostname" && result.hostname) {
+        dispatchLinkedProtectionEvent(LINKED_PROTECTION_EVENTS.privateDnsReady);
+      }
+    } catch {
+      setMessage("Android Private DNS settings could not be opened.");
+    }
+  };
+
+  const requestEnable = () => {
+    if (acceptedEulaVersion !== SAFE_NET_PRIVATE_DNS_EULA_VERSION) {
+      setEulaOpen(true);
+      return;
+    }
+    void enablePrivateDns();
+  };
+
+  useEffect(() => {
+    const ensurePrivateDns = () => requestEnable();
+    const openSettings = () => {
+      void privateDns.refresh().then((status) => {
+        if (status?.mode === "hostname" && status.hostname) {
+          void openPrivateDnsSettings();
+        }
+      });
+    };
+    window.addEventListener(LINKED_PROTECTION_EVENTS.ensurePrivateDns, ensurePrivateDns);
+    window.addEventListener(LINKED_PROTECTION_EVENTS.openPrivateDnsSettings, openSettings);
+    return () => {
+      window.removeEventListener(LINKED_PROTECTION_EVENTS.ensurePrivateDns, ensurePrivateDns);
+      window.removeEventListener(LINKED_PROTECTION_EVENTS.openPrivateDnsSettings, openSettings);
+    };
+  }, [privateDns.status, privateDns.expectedHostname, privateDns.isBusy, privateDns.refresh]);
+
+  useEffect(() => {
+    if (
+      localVpnConnected &&
+      privateDns.status &&
+      privateDns.status.mode !== "hostname" &&
+      privateDns.status.mode !== "unknown"
+    ) {
+      void stopLocalVpnRef.current();
+    }
+  }, [localVpnConnected, privateDns.status?.mode]);
 
   const handleToggle = (enabled: boolean) => {
     setMessage(null);
     if (enabled) {
-      if (!privateDns.expectedHostname) {
-        setMessage("Choose a DNS server with a hostname supported by Android Private DNS.");
-        return;
-      }
-      if (acceptedEulaVersion !== SAFE_NET_PRIVATE_DNS_EULA_VERSION) {
-        setEulaOpen(true);
-        return;
-      }
-      void enablePrivateDns();
+      requestEnable();
       return;
     }
 
-    // Ordinary Android apps cannot change the protected system Private DNS
-    // setting. Hand control to Android settings and let the switch mirror the
-    // actual system state when the user returns.
-    void privateDns.openSettings().then((result) => {
-      setMessage(result?.message ?? "Use Android Private DNS settings to turn off SafeNet's provider.");
-    }).catch(() => {
-      setMessage("Android Private DNS settings could not be opened.");
-    });
+    void (async () => {
+      if (!(await stopLocalVpnBeforeSettings())) return;
+      await openPrivateDnsSettings();
+    })();
   };
 
   const acceptEula = () => {
@@ -91,22 +169,25 @@ export function PrivateDnsCard({ localVpnConnected }: { localVpnConnected: boole
     void enablePrivateDns();
   };
 
+  const privateDnsActive = privateDns.status?.mode === "hostname" && Boolean(privateDns.status.hostname);
   const statusText = !privateDns.supported
     ? "Available in the SafeNet Android app."
     : privateDns.isBusy
       ? "Opening Android Private DNS settings…"
-      : privateDns.status?.running
+      : privateDnsActive
         ? localVpnConnected
-          ? "Private DNS and SafeNet VPN are both active. Android DNS-over-TLS may bypass SafeNet domain filtering."
-          : "SafeNet Private DNS is active on this phone."
+          ? `Private DNS and SafeNet VPN are active together${privateDns.status?.running ? "" : " · keeping Android's existing hostname"}. Android DNS-over-TLS may bypass SafeNet domain filtering.`
+          : privateDns.status?.running
+            ? "SafeNet Private DNS is active on this phone."
+            : `Android Private DNS is active${privateDns.status?.hostname ? ` · ${privateDns.status.hostname}` : ""}. SafeNet will keep this hostname.`
         : privateDns.expectedHostname
           ? "Off · switch on to configure Android Private DNS."
           : "Select a compatible DNS server to enable protection.";
 
   const badgeText = !privateDns.supported
     ? "Android only"
-    : privateDns.status?.running
-      ? "Protected"
+    : privateDnsActive
+      ? privateDns.status?.running ? "Protected" : "Active"
       : privateDns.status?.mode === "unknown"
         ? "Checking"
         : "Off";
@@ -127,7 +208,7 @@ export function PrivateDnsCard({ localVpnConnected }: { localVpnConnected: boole
               SafeNet Private DNS
             </div>
             <p className="mt-1 text-xs text-muted-foreground">
-              Uses Android&apos;s built-in encrypted DNS setting and can stay on with SafeNet VPN.
+              The switches are linked. Android may ask you to confirm Private DNS before SafeNet starts its VPN.
             </p>
           </div>
           <Badge variant="outline">{badgeText}</Badge>
@@ -146,7 +227,7 @@ export function PrivateDnsCard({ localVpnConnected }: { localVpnConnected: boole
             id="private-dns-protection"
             aria-describedby="private-dns-protection-status"
             aria-label="SafeNet Private DNS"
-            checked={privateDns.status?.running === true}
+            checked={privateDnsActive}
             disabled={!privateDns.supported || privateDns.isBusy || privateDns.status?.mode === "unknown"}
             onCheckedChange={handleToggle}
             data-testid="switch-private-dns-protection"
@@ -158,7 +239,7 @@ export function PrivateDnsCard({ localVpnConnected }: { localVpnConnected: boole
             disabled={privateDns.isBusy}
             variant="outline"
             size="sm"
-            onClick={() => void privateDns.openSettings()}
+            onClick={() => void configurePrivateDnsSettings()}
           >
             <Globe2 className="mr-2 h-4 w-4" />
             Open Android Private DNS settings
@@ -180,9 +261,10 @@ export function PrivateDnsCard({ localVpnConnected }: { localVpnConnected: boole
             <p>Android Private DNS requires a DNS-over-TLS hostname; SDNS stamps cannot be used directly.</p>
           )}
           <p>
-            Android protects this system setting. Without optional privileged access, the switch opens Android
-            settings and reflects the provider state after you return. When both protections are active, Android
-            DNS-over-TLS requests may bypass SafeNet&apos;s domain-name filtering.
+            Android protects this system setting. Without optional privileged access, SafeNet opens Android
+            settings and waits for you to confirm the hostname. Turning either protection off stops the SafeNet
+            VPN first; Android may then ask you to change Private DNS. Android DNS-over-TLS requests may bypass
+            SafeNet&apos;s domain-name filtering.
           </p>
         </div>
       </div>

@@ -113,7 +113,7 @@ export default function Dashboard() {
           </div>
         </CyberCard>
 
-        <PrivateDnsCard localVpnConnected={localVpn.connected} />
+        <PrivateDnsCard localVpnConnected={localVpn.connected} onStopLocalVpn={localVpn.stop} />
         <LocalDnsVpnCard />
       </div>
 

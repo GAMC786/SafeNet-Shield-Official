@@ -383,15 +383,18 @@ test("the soundtrack starts off and can be enabled from the Dashboard", () => {
 });
 
 test("the Dashboard uses Android's built-in SafeNet Private DNS control", () => {
-  assert.match(dashboardSource, /<PrivateDnsCard localVpnConnected=\{localVpn\.connected\}\s*\/>/);
+  assert.match(dashboardSource, /<PrivateDnsCard localVpnConnected=\{localVpn\.connected\} onStopLocalVpn=\{localVpn\.stop\}\s*\/>/);
   assert.match(privateDnsCardSource, /SafeNet Private DNS/);
-  assert.match(privateDnsCardSource, /Android&apos;s built-in encrypted DNS setting/);
-  assert.match(privateDnsCardSource, /can stay on with SafeNet VPN/);
+  assert.match(privateDnsCardSource, /Android may ask you to confirm Private DNS/);
+  assert.match(privateDnsCardSource, /The switches are linked/);
   assert.match(privateDnsCardSource, /useDnsServers/);
   assert.match(privateDnsCardSource, /usePrivateDns\(selectedResolver\)/);
-  assert.match(privateDnsCardSource, /checked=\{privateDns\.status\?\.running === true\}/);
+  assert.match(privateDnsCardSource, /checked=\{privateDnsActive\}/);
+  assert.match(privateDnsCardSource, /onStopLocalVpn\(\)/);
+  assert.match(privateDnsCardSource, /LINKED_PROTECTION_EVENTS\.privateDnsReady/);
   assert.match(privateDnsCardSource, /onCheckedChange=\{handleToggle\}/);
   assert.match(privateDnsCardSource, /Selected DNS server:/);
+  assert.match(privateDnsCardSource, /if \(!\(await stopLocalVpnBeforeSettings\(\)\)\) return;\s*await openPrivateDnsSettings\(\)/);
   assert.doesNotMatch(dashboardSource, /WindscribeVpnCard/);
 });
 
@@ -654,6 +657,9 @@ test("Android Dashboard exposes local DNS and Firewall protection states", () =>
   assert.match(localDnsVpnSource, /does not connect to a remote VPN server/);
   assert.match(localDnsVpnSource, /localVpn\.shouldRecover/);
   assert.match(localDnsVpnSource, /Restoring SafeNet DNS and Firewall protection/);
+  assert.match(localDnsVpnSource, /LINKED_PROTECTION_EVENTS\.ensurePrivateDns/);
+  assert.match(localDnsVpnSource, /LINKED_PROTECTION_EVENTS\.privateDnsReady/);
+  assert.match(localDnsVpnSource, /const stopped = await localVpn\.stop\(\);[\s\S]*?dispatchLinkedProtectionEvent\(LINKED_PROTECTION_EVENTS\.openPrivateDnsSettings\)/);
   assert.match(localVpnHookSource, /shouldRecover\?: boolean/);
   assert.match(localWireGuardPluginSource, /SafeNetLocalVpnService\.ACTION_START/);
   assert.match(localWireGuardPluginSource, /VpnService\.prepare/);
@@ -861,8 +867,8 @@ test("Private DNS is a built-in dashboard feature, not a DNS resolver wrapper", 
   assert.doesNotMatch(dnsSettingsSource, /SafeNet Private DNS|switch-safe-net-private-dns|Open Private DNS/);
   assert.match(privateDnsCardSource, /SafeNet Private DNS/);
   assert.match(privateDnsCardSource, /localVpnConnected/);
-  assert.match(privateDnsCardSource, /Private DNS and SafeNet VPN are both active/);
-  assert.match(privateDnsCardSource, /DNS-over-TLS requests may bypass SafeNet/);
+  assert.match(privateDnsCardSource, /Private DNS and SafeNet VPN are active together/);
+  assert.match(privateDnsCardSource, /Android DNS-over-TLS requests may bypass/);
   assert.match(privateDnsCardSource, /<Switch/);
   assert.match(privateDnsCardSource, /switch-private-dns-protection/);
   assert.match(privateDnsCardSource, /Android protects this system setting/);
