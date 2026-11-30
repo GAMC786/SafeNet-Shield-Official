@@ -515,12 +515,12 @@ export default function Firewall() {
               <div className="flex items-start gap-3">
                 <LockKeyhole className="mt-0.5 h-5 w-5 shrink-0 text-amber-300" />
                 <div>
-                  <h3 className="font-display font-bold text-white">Block common encrypted DNS ports</h3>
+                  <h3 className="font-display font-bold text-white">Advanced: Block common encrypted DNS ports</h3>
                   <p className="mt-1 text-xs text-muted-foreground">
-                    When SafeNet VPN and Firewall are active, block app traffic on TCP/UDP 853 and UDP 784, commonly used by DNS-over-TLS and DNS-over-QUIC.
+                    Optional port-level control, not DNS-name filtering. Keep it off for normal SafeNet DNS filtering; when enabled, it blocks app traffic on TCP/UDP 853 and UDP 784.
                   </p>
                   <p className="mt-2 text-xs text-amber-200">
-                    This does not block DNS-over-HTTPS on port 443, DNS inside another VPN, or custom encrypted-DNS ports.
+                    Active only with SafeNet VPN and Firewall. It does not block DNS-over-HTTPS on port 443, DNS inside another VPN, or custom encrypted-DNS ports.
                   </p>
                 </div>
               </div>

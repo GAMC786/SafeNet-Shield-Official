@@ -719,7 +719,7 @@ test("Settings use the current package version and expose only current controls"
   assert.doesNotMatch(firewallSource, /Windscribe|IKEv2/);
   assert.match(firewallSource, /restrict direct unencrypted DNS on port 53/i);
   assert.match(firewallSource, /Block common encrypted DNS ports/);
-  assert.match(firewallSource, /block app traffic on TCP\/UDP 853 and UDP 784/);
+  assert.match(firewallSource, /blocks app traffic on TCP\/UDP 853 and UDP 784/);
   assert.match(firewallSource, /does not block DNS-over-HTTPS on port 443/);
   assert.match(firewallSource, /updateSettings\.mutate\(\{ blockEncryptedDnsPorts: checked \}\)/);
   assert.match(firewallSource, /useFirewallConfig\(\)/);
