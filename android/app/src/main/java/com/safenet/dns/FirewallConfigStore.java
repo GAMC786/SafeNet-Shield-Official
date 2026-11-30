@@ -64,7 +64,18 @@ final class FirewallConfigStore {
             throw error;
         } catch (Exception error) {
             Log.e(TAG, "Unable to securely save firewall rules.", error);
-            throw new IllegalStateException("Unable to securely save firewall rules.", error);
+            if (error instanceof IllegalStateException) {
+                throw (IllegalStateException) error;
+            }
+            String failureType = error.getClass().getSimpleName();
+            Throwable cause = error.getCause();
+            if (cause != null) {
+                failureType += " caused by " + cause.getClass().getSimpleName();
+            }
+            throw new IllegalStateException(
+                "Unable to securely save firewall rules (" + failureType + ").",
+                error
+            );
         }
     }
 

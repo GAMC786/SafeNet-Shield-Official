@@ -596,6 +596,14 @@ test("Android firewall storage replaces an unusable Keystore key and retries sec
     firewallConfigStoreSource,
     /catch \(InvalidKeyException invalidKey\)[\s\S]*?deleteKey\(\);[\s\S]*?payload = encrypt\(serialized\)/,
   );
+  assert.match(
+    firewallConfigStoreSource,
+    /if \(error instanceof IllegalStateException\) \{\s*throw \(IllegalStateException\) error;\s*\}/,
+  );
+  assert.match(
+    firewallConfigStoreSource,
+    /Unable to securely save firewall rules \(" \+ failureType \+ "\)\."/,
+  );
   assert.match(firewallConfigStoreSource, /Base64\.encodeToString\(payload, Base64\.NO_WRAP\)/);
   assert.doesNotMatch(firewallConfigStoreSource, /putString\(PREF_FIREWALL_CONFIG,\s*serialized\)/);
 });
