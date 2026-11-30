@@ -30,8 +30,10 @@ export function useCreateBlocklist() {
       return api.blocklists.create.responses[201].parse(await res.json());
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: [api.blocklists.list.path] });
-      queryClient.invalidateQueries({ queryKey: firewallConfigQueryKey });
+      return Promise.all([
+        queryClient.invalidateQueries({ queryKey: [api.blocklists.list.path] }),
+        queryClient.invalidateQueries({ queryKey: firewallConfigQueryKey }),
+      ]);
     },
   });
 }

@@ -68,9 +68,8 @@ export default function DdnsUpdater() {
   const isAutoMode = Boolean(updaters?.length && updaters.every((updater) => updater.isEnabled !== false));
   const [isSwitchingToAuto, setIsSwitchingToAuto] = useState(false);
 
-  const handleAutoModeToggle = async () => {
-    if (!updaters?.length || isSwitchingToAuto) return;
-    const nextAutoMode = !isAutoMode;
+  const handleAutoModeToggle = async (nextAutoMode: boolean) => {
+    if (!updaters?.length || isSwitchingToAuto || nextAutoMode === isAutoMode) return;
     setIsSwitchingToAuto(true);
     try {
       for (const updater of updaters) {
@@ -307,7 +306,7 @@ export default function DdnsUpdater() {
           <span className="text-sm text-muted-foreground">Automatic Updater</span>
           <Switch
             checked={isAutoMode}
-            onCheckedChange={() => void handleAutoModeToggle()}
+            onCheckedChange={(enabled) => void handleAutoModeToggle(enabled)}
             disabled={isSwitchingToAuto || updateUpdater.isPending || !updaters?.length}
             aria-label={`DDNS auto mode ${isAutoMode ? "On" : "Off"}`}
             data-testid="switch-ddns-auto-mode"

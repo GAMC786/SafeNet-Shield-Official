@@ -670,6 +670,35 @@ test("ClamAV verification waits for both scans and shows its pending state", () 
   assert.match(antivirusSource, /engine version stayed the same/);
 });
 
+test("Firewall and DDNS switches apply the requested state and wait for refresh", () => {
+  assert.match(firewallSource, /handleToggleBlocklist = \(item: Blocklist, isActive: boolean\)/);
+  assert.match(firewallSource, /data: \{ isActive \}/);
+  assert.match(firewallSource, /onCheckedChange=\{\(isActive\) => handleToggleBlocklist\(item, isActive\)\}/);
+  assert.match(firewallSource, /handleToggleRule = \(rule: FirewallRule, isEnabled: boolean\)/);
+  assert.match(firewallSource, /data: \{ isEnabled \}/);
+  assert.match(firewallSource, /onCheckedChange=\{\(isEnabled\) => handleToggleRule\(rule, isEnabled\)\}/);
+  assert.match(firewallSource, /disabled=\{updateBlock\.isPending\}/);
+  assert.match(firewallSource, /disabled=\{updateRule\.isPending\}/);
+
+  const blocklistHookSource = readFileSync(
+    path.join(clientRoot, "src/hooks/use-blocklists.ts"),
+    "utf8",
+  );
+  const firewallRuleHookSource = readFileSync(
+    path.join(clientRoot, "src/hooks/use-firewall-rules.ts"),
+    "utf8",
+  );
+  const ddnsUpdaterSource = readFileSync(
+    path.join(clientRoot, "src/pages/DdnsUpdater.tsx"),
+    "utf8",
+  );
+  assert.match(blocklistHookSource, /return Promise\.all\(\[\s*queryClient\.invalidateQueries/);
+  assert.match(firewallRuleHookSource, /return Promise\.all\(\[\s*queryClient\.invalidateQueries/);
+  assert.match(ddnsUpdaterSource, /handleAutoModeToggle = async \(nextAutoMode: boolean\)/);
+  assert.match(ddnsUpdaterSource, /onCheckedChange=\{\(enabled\) => void handleAutoModeToggle\(enabled\)\}/);
+  assert.match(ddnsHookSource, /return reactQueryClient\.invalidateQueries\(\{ queryKey: \["\/api\/ddns"\] \}\)/);
+});
+
 test("Settings use the current package version and expose only current controls", () => {
   assert.match(settingsSource, /import\.meta\.env\.VITE_APP_VERSION/);
   assert.match(settingsSource, /data-testid="settings-version"/);

@@ -32,8 +32,10 @@ export function useCreateFirewallRule() {
       return response.json();
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/firewall/rules"] });
-      queryClient.invalidateQueries({ queryKey: firewallConfigQueryKey });
+      return Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["/api/firewall/rules"] }),
+        queryClient.invalidateQueries({ queryKey: firewallConfigQueryKey }),
+      ]);
     },
     onError: (error: any) => {
       toast({

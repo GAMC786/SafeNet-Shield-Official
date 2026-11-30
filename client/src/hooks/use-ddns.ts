@@ -71,7 +71,7 @@ export function useCreateDdnsUpdater() {
       return apiRequest("POST", "/api/ddns", data);
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/ddns"] });
+      return queryClient.invalidateQueries({ queryKey: ["/api/ddns"] });
     },
   });
 }
@@ -93,7 +93,7 @@ export function useUpdateDdnsUpdater() {
       return { previous };
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/ddns"] });
+      return reactQueryClient.invalidateQueries({ queryKey: ["/api/ddns"] });
     },
     onError: (error: Error, _data, context) => {
       if (context?.previous) {

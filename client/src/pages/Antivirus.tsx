@@ -1069,6 +1069,7 @@ export default function Antivirus() {
                       checked={antivirusEnabled}
                       onCheckedChange={(checked) => handleAntivirusSettingToggle("isEnabled", checked)}
                       disabled={updateSettings.isPending || !clamAvVerified}
+                      aria-label={`Antivirus protection ${antivirusEnabled ? "On" : "Off"}`}
                       data-testid="switch-main-enabled"
                     />
                   </div>
@@ -1081,7 +1082,8 @@ export default function Antivirus() {
                     <Switch
                       checked={settings?.malwareDomainBlocking ?? true}
                       onCheckedChange={(checked) => handleAntivirusSettingToggle("malwareDomainBlocking", checked)}
-                    disabled={updateSettings.isPending}
+                      disabled={updateSettings.isPending}
+                      aria-label={`Malware domain blocking ${settings?.malwareDomainBlocking ?? true ? "On" : "Off"}`}
                       data-testid="switch-malware-settings"
                     />
                   </div>
@@ -1094,7 +1096,8 @@ export default function Antivirus() {
                     <Switch
                       checked={settings?.phishingProtection ?? true}
                       onCheckedChange={(checked) => handleAntivirusSettingToggle("phishingProtection", checked)}
-                    disabled={updateSettings.isPending}
+                      disabled={updateSettings.isPending}
+                      aria-label={`Phishing site blocking ${settings?.phishingProtection ?? true ? "On" : "Off"}`}
                       data-testid="switch-phishing-settings"
                     />
                   </div>
@@ -1107,7 +1110,8 @@ export default function Antivirus() {
                     <Switch
                       checked={settings?.realTimeProtection ?? true}
                       onCheckedChange={(checked) => handleAntivirusSettingToggle("realTimeProtection", checked)}
-                    disabled={updateSettings.isPending}
+                      disabled={updateSettings.isPending}
+                      aria-label={`Real-time DNS scanning ${settings?.realTimeProtection ?? true ? "On" : "Off"}`}
                       data-testid="switch-realtime-settings"
                     />
                   </div>
@@ -1120,7 +1124,8 @@ export default function Antivirus() {
                     <Switch
                       checked={settings?.autoQuarantine ?? true}
                       onCheckedChange={(checked) => handleAntivirusSettingToggle("autoQuarantine", checked)}
-                    disabled={updateSettings.isPending}
+                      disabled={updateSettings.isPending}
+                      aria-label={`Automatic quarantine ${settings?.autoQuarantine ?? true ? "On" : "Off"}`}
                       data-testid="switch-autoupdate-settings"
                     />
                   </div>

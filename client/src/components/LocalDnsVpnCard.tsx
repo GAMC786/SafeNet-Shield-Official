@@ -152,7 +152,7 @@ export function LocalDnsVpnCard() {
             checked={localVpn.connected}
             disabled={!localVpn.supported || preparing || localVpn.busy || (!activeDns && !localVpn.connected)}
             onCheckedChange={toggle}
-            aria-label="SafeNet VPN+DNS+Firewall"
+            aria-label={`SafeNet VPN+DNS+Firewall ${localVpn.connected ? "On" : "Off"}`}
             data-testid="switch-local-dns-vpn"
           />
         </div>

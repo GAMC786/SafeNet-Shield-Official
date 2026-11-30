@@ -348,13 +348,13 @@ export default function Firewall() {
     );
   };
 
-  const handleToggleBlocklist = (item: Blocklist) => {
+  const handleToggleBlocklist = (item: Blocklist, isActive: boolean) => {
     updateBlock.mutate(
-      { id: item.id, data: { isActive: !item.isActive } },
+      { id: item.id, data: { isActive } },
       {
         onSuccess: () => toast({
-          title: `${item.type === "keyword" ? "Keyword filter" : "Domain rule"} ${item.isActive ? "disabled" : "enabled"}`,
-          description: `${item.content} is now ${item.isActive ? "disabled" : "enabled"}; enforcement applies while SafeNet DNS and Firewall protection is active.`,
+          title: `${item.type === "keyword" ? "Keyword filter" : "Domain rule"} ${isActive ? "enabled" : "disabled"}`,
+          description: `${item.content} is now ${isActive ? "enabled" : "disabled"}; enforcement applies while SafeNet DNS and Firewall protection is active.`,
         }),
         onError: (error) => toast({
           title: "Filter status could not be changed",
@@ -379,13 +379,13 @@ export default function Firewall() {
     }
   };
 
-  const handleToggleRule = (rule: FirewallRule) => {
+  const handleToggleRule = (rule: FirewallRule, isEnabled: boolean) => {
     updateRule.mutate(
-      { id: rule.id, data: { isEnabled: !rule.isEnabled } },
+      { id: rule.id, data: { isEnabled } },
       {
         onSuccess: () => toast({
-          title: `Access rule ${rule.isEnabled ? "disabled" : "enabled"}`,
-          description: `${rule.name} is now ${rule.isEnabled ? "inactive" : "active"}.`,
+          title: `Access rule ${isEnabled ? "enabled" : "disabled"}`,
+          description: `${rule.name} is now ${isEnabled ? "active" : "inactive"}.`,
         }),
         onError: (error) => toast({
           title: "Access rule status could not be changed",
@@ -804,7 +804,7 @@ export default function Firewall() {
                     <div className="flex items-center gap-1">
                       <Switch
                         checked={rule.isEnabled !== false}
-                        onCheckedChange={() => handleToggleRule(rule)}
+                        onCheckedChange={(isEnabled) => handleToggleRule(rule, isEnabled)}
                         disabled={updateRule.isPending}
                         aria-label={`${rule.name} ${rule.isEnabled === false ? "Off" : "On"}`}
                         data-testid={`switch-firewall-rule-${rule.id}`}
@@ -943,7 +943,7 @@ export default function Firewall() {
                 <div className="flex shrink-0 items-center gap-1">
                   <Switch
                     checked={item.isActive === true}
-                    onCheckedChange={() => handleToggleBlocklist(item)}
+                    onCheckedChange={(isActive) => handleToggleBlocklist(item, isActive)}
                     disabled={updateBlock.isPending}
                     aria-label={`${item.content} ${item.isActive ? "On" : "Off"}`}
                     data-testid={`switch-toggle-rule-${item.id}`}
