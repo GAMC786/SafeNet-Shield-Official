@@ -21,7 +21,6 @@ import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { usePersistentState } from "@/hooks/use-persistent-state";
 import {
-  DNS_ADGUARD_RESOLVER_PRESETS,
   DNS_FAMILY_RESOLVER_PRESETS,
   DNS_FAMILY_RESOLVER_IP_VARIANTS,
   DNS_NEXTDNS_DOT_RESOLVER_PRESET,
@@ -37,7 +36,6 @@ type ResolverForm = {
 };
 
 const resolverPresets = [
-  ...DNS_ADGUARD_RESOLVER_PRESETS,
   ...DNS_FAMILY_RESOLVER_PRESETS,
   DNS_NEXTDNS_DOT_RESOLVER_PRESET,
 ] as const;
