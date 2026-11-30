@@ -1,5 +1,6 @@
 package com.safenet.dns;
 
+import android.app.PendingIntent;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
@@ -18,6 +19,9 @@ import android.service.quicksettings.TileService;
 public class SafeNetPrivateDnsTileService extends TileService {
     private static final String PREFS_NAME = "safenet_private_dns_tile";
     private static final String EXPECTED_HOSTNAME_KEY = "expected_hostname";
+    private static final int REQUEST_UNLOCK_PRIVATE_DNS = 1;
+    private static final int REQUEST_PRIVATE_DNS_SETTINGS = 2;
+    private static final int REQUEST_APP_SETTINGS = 3;
 
     public static void rememberExpectedHostname(Context context, String hostname) {
         String normalized = normalizeHostname(hostname);
@@ -43,7 +47,7 @@ public class SafeNetPrivateDnsTileService extends TileService {
                 .putExtra(AppLockManager.EXTRA_LOCKED_PACKAGE, getPackageName())
                 .putExtra(AppLockManager.EXTRA_AFTER_UNLOCK_PRIVATE_DNS, true)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-            startActivityAndCollapse(unlockIntent);
+            startActivityAndCollapseCompat(unlockIntent, REQUEST_UNLOCK_PRIVATE_DNS);
             return;
         }
         if (SafeNetPrivateDnsController.canWrite(this)
@@ -72,15 +76,29 @@ public class SafeNetPrivateDnsTileService extends TileService {
         Intent settingsIntent = new Intent("android.settings.PRIVATE_DNS_SETTINGS")
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         try {
-            startActivityAndCollapse(settingsIntent);
+            startActivityAndCollapseCompat(settingsIntent, REQUEST_PRIVATE_DNS_SETTINGS);
         } catch (RuntimeException error) {
             Intent appSettingsIntent = new Intent(
                 android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS
             )
                 .setData(android.net.Uri.parse("package:" + getPackageName()))
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-            startActivityAndCollapse(appSettingsIntent);
+            startActivityAndCollapseCompat(appSettingsIntent, REQUEST_APP_SETTINGS);
         }
+    }
+
+    private void startActivityAndCollapseCompat(Intent intent, int requestCode) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            PendingIntent pendingIntent = PendingIntent.getActivity(
+                this,
+                requestCode,
+                intent,
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
+            );
+            startActivityAndCollapse(pendingIntent);
+            return;
+        }
+        startActivityAndCollapse(intent);
     }
 
     private void updateTileState() {

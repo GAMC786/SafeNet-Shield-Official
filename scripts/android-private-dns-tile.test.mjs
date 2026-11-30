@@ -43,6 +43,15 @@ test("the tile uses verified Private DNS state and opens system settings", () =>
   assert.match(tileService, /EXTRA_AFTER_UNLOCK_PRIVATE_DNS/);
   assert.match(tileService, /STATE_ACTIVE/);
   assert.match(tileService, /STATE_INACTIVE/);
+  assert.match(tileService, /startActivityAndCollapseCompat\(unlockIntent/);
+  assert.match(tileService, /startActivityAndCollapseCompat\(settingsIntent/);
+  assert.match(tileService, /startActivityAndCollapse\(pendingIntent\)/);
+  assert.match(tileService, /Build\.VERSION\.SDK_INT >= Build\.VERSION_CODES\.UPSIDE_DOWN_CAKE/);
+  assert.match(tileService, /PendingIntent\.FLAG_IMMUTABLE/);
+  assert.doesNotMatch(
+    tileService,
+    /startActivityAndCollapse\((?:unlockIntent|settingsIntent|appSettingsIntent)\)/,
+  );
   assert.match(protectionStatus, /static boolean isPrivateDnsActive/);
   assert.match(appLockManager, /EXTRA_AFTER_UNLOCK_PRIVATE_DNS/);
   assert.match(lockActivity, /EXTRA_AFTER_UNLOCK_PRIVATE_DNS/);
