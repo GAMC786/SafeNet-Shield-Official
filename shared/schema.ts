@@ -126,6 +126,7 @@ export const appSettings = pgTable("app_settings", {
   deviceAdminEnabled: boolean("device_admin_enabled").default(false),
   firewallEnabled: boolean("firewall_enabled").default(false),
   preventDnsOverrides: boolean("prevent_dns_overrides").default(true),
+  // Retained as an unused legacy setting to avoid dropping previously stored values.
   blockEncryptedDnsPorts: boolean("block_encrypted_dns_ports").default(false),
   // Retained only to preserve old database data; no Tailscale feature uses it.
   tailscaleNonDnsFirewallEnabled: boolean("tailscale_non_dns_firewall_enabled").default(false),
@@ -343,6 +344,7 @@ export const insertAppSettingsSchema = createInsertSchema(appSettings).omit({
   pinRecoveryCodeHash: true,
   pinRecoveryCodeExpiresAt: true,
   isPinEnabled: true,
+  blockEncryptedDnsPorts: true,
 });
 export const insertDdnsUpdaterSchema = createInsertSchema(ddnsUpdaters).omit({
   id: true,
@@ -361,7 +363,6 @@ export const publicAppSettingsSchema = z.object({
   deviceAdminEnabled: z.boolean().nullable(),
   firewallEnabled: z.boolean().nullable(),
   preventDnsOverrides: z.boolean().default(true),
-  blockEncryptedDnsPorts: z.boolean().default(false),
   theme: z.string().nullable(),
 });
 

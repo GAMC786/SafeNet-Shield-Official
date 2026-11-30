@@ -55,6 +55,7 @@ function publicSettings(settings: AppSettings) {
     pinRecoveryCodeHash: _pinRecoveryCodeHash,
     pinRecoveryCodeExpiresAt: _pinRecoveryCodeExpiresAt,
     isPinEnabled: _isPinEnabled,
+    blockEncryptedDnsPorts: _legacyBlockEncryptedDnsPorts,
     tailscaleNonDnsFirewallEnabled: _legacyTailscaleNonDnsFirewallEnabled,
     ...safeSettings
   } = settings;

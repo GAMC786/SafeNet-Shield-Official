@@ -36,12 +36,11 @@ export function useUpdateSettings() {
       const previous = queryClient.getQueryData<PublicAppSettings>(queryKey);
       queryClient.setQueryData<PublicAppSettings>(queryKey, (current) => {
         if (!current) return current;
-        const { preventDnsOverrides, blockEncryptedDnsPorts, ...otherUpdates } = data;
+        const { preventDnsOverrides, ...otherUpdates } = data;
         return {
           ...current,
           ...otherUpdates,
           preventDnsOverrides: preventDnsOverrides ?? current.preventDnsOverrides,
-          blockEncryptedDnsPorts: blockEncryptedDnsPorts ?? current.blockEncryptedDnsPorts,
         };
       });
       return { previous };
