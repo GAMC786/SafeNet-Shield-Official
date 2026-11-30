@@ -147,7 +147,7 @@ test("sources CI workflow lint versions from package.json", () => {
   assert.doesNotMatch(workflow, /SHELLCHECK_VERSION:\s*['"]\d+\.\d+\.\d+['"]/);
   assert.doesNotMatch(
     workflow,
-    /version:\s*['"]\d+\.\d+\.\d+['"]/,
+    /^\s*version:\s*['"]\d+\.\d+\.\d+['"]/m,
   );
 });
 

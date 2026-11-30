@@ -216,7 +216,9 @@ test("App Lock treats removed packages as no longer suspended", () => {
 });
 
 test("the dashboard exposes SafeNet Private DNS and local DNS Firewall protection", () => {
-  assert.match(dashboardSource, /<PrivateDnsCard\s*\/>/);
+  assert.match(dashboardSource, /<PrivateDnsCard\b/);
+  assert.match(dashboardSource, /localVpnConnected=\{localVpn\.connected\}/);
+  assert.match(dashboardSource, /onStopLocalVpn=\{localVpn\.stop\}/);
   assert.match(privateDnsCardSource, /SafeNet Private DNS/);
   assert.match(privateDnsCardSource, /Android&apos;s built-in encrypted DNS setting/);
   assert.match(privateDnsCardSource, /<Switch/);

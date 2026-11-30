@@ -34,7 +34,9 @@ test("SafeNet declares its local DNS and Firewall service as the VPN service", (
 });
 
 test("Dashboard uses built-in SafeNet Private DNS with a Radix switch", () => {
-  assert.match(dashboard, /<PrivateDnsCard\s*\/>/);
+  assert.match(dashboard, /<PrivateDnsCard\b/);
+  assert.match(dashboard, /localVpnConnected=\{localVpn\.connected\}/);
+  assert.match(dashboard, /onStopLocalVpn=\{localVpn\.stop\}/);
   assert.match(card, /SafeNet Private DNS/);
   assert.match(card, /Android&apos;s built-in encrypted DNS setting/);
   assert.match(card, /No local VPN or VPN server is used/);
