@@ -383,10 +383,10 @@ test("the soundtrack starts off and can be enabled from the Dashboard", () => {
 });
 
 test("the Dashboard uses Android's built-in SafeNet Private DNS control", () => {
-  assert.match(dashboardSource, /<PrivateDnsCard\s*\/>/);
+  assert.match(dashboardSource, /<PrivateDnsCard localVpnConnected=\{localVpn\.connected\}\s*\/>/);
   assert.match(privateDnsCardSource, /SafeNet Private DNS/);
   assert.match(privateDnsCardSource, /Android&apos;s built-in encrypted DNS setting/);
-  assert.match(privateDnsCardSource, /No local VPN or VPN server is used/);
+  assert.match(privateDnsCardSource, /can stay on with SafeNet VPN/);
   assert.match(privateDnsCardSource, /useDnsServers/);
   assert.match(privateDnsCardSource, /usePrivateDns\(selectedResolver\)/);
   assert.match(privateDnsCardSource, /checked=\{privateDns\.status\?\.running === true\}/);
@@ -860,6 +860,9 @@ test("Private DNS is a built-in dashboard feature, not a DNS resolver wrapper", 
   assert.match(dashboardSource, /PrivateDnsCard/);
   assert.doesNotMatch(dnsSettingsSource, /SafeNet Private DNS|switch-safe-net-private-dns|Open Private DNS/);
   assert.match(privateDnsCardSource, /SafeNet Private DNS/);
+  assert.match(privateDnsCardSource, /localVpnConnected/);
+  assert.match(privateDnsCardSource, /Private DNS and SafeNet VPN are both active/);
+  assert.match(privateDnsCardSource, /DNS-over-TLS requests may bypass SafeNet/);
   assert.match(privateDnsCardSource, /<Switch/);
   assert.match(privateDnsCardSource, /switch-private-dns-protection/);
   assert.match(privateDnsCardSource, /Android protects this system setting/);

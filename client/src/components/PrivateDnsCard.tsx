@@ -13,7 +13,7 @@ import { useDnsServers } from "@/hooks/use-dns";
 import { usePersistentState } from "@/hooks/use-persistent-state";
 import type { DnsServer } from "@shared/schema";
 
-export function PrivateDnsCard() {
+export function PrivateDnsCard({ localVpnConnected }: { localVpnConnected: boolean }) {
   const { isLoaded: authLoaded, isSignedIn } = useUser();
   const { data: dnsServers } = useDnsServers();
   const activeDns = dnsServers?.find((server) => server.isActive);
@@ -96,7 +96,9 @@ export function PrivateDnsCard() {
     : privateDns.isBusy
       ? "Opening Android Private DNS settings…"
       : privateDns.status?.running
-        ? "SafeNet Private DNS is active on this phone."
+        ? localVpnConnected
+          ? "Private DNS and SafeNet VPN are both active. Android DNS-over-TLS may bypass SafeNet domain filtering."
+          : "SafeNet Private DNS is active on this phone."
         : privateDns.expectedHostname
           ? "Off · switch on to configure Android Private DNS."
           : "Select a compatible DNS server to enable protection.";
@@ -125,7 +127,7 @@ export function PrivateDnsCard() {
               SafeNet Private DNS
             </div>
             <p className="mt-1 text-xs text-muted-foreground">
-              Uses Android&apos;s built-in encrypted DNS setting. No local VPN or VPN server is used.
+              Uses Android&apos;s built-in encrypted DNS setting and can stay on with SafeNet VPN.
             </p>
           </div>
           <Badge variant="outline">{badgeText}</Badge>
@@ -179,8 +181,8 @@ export function PrivateDnsCard() {
           )}
           <p>
             Android protects this system setting. Without optional privileged access, the switch opens Android
-            settings and reflects the provider state after you return. Apps using their own encrypted DNS or
-            another VPN may bypass it.
+            settings and reflects the provider state after you return. When both protections are active, Android
+            DNS-over-TLS requests may bypass SafeNet&apos;s domain-name filtering.
           </p>
         </div>
       </div>
