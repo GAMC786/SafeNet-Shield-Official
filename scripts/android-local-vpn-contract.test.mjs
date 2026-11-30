@@ -37,11 +37,11 @@ test("Dashboard uses built-in SafeNet Private DNS with a Radix switch", () => {
   assert.match(dashboard, /<PrivateDnsCard\b/);
   assert.match(dashboard, /localVpnConnected=\{localVpn\.connected\}/);
   assert.match(dashboard, /onStopLocalVpn=\{localVpn\.stop\}/);
-  assert.match(card, /SafeNet Private DNS/);
-  assert.match(card, /Android&apos;s built-in encrypted DNS setting/);
-  assert.match(card, /No local VPN or VPN server is used/);
+  assert.match(card, /SafeNet Private DNS \(VPN Compatibility Mode\)/);
+  assert.match(card, /The switches are linked/);
+  assert.match(card, /Android DNS-over-TLS may bypass SafeNet domain filtering/);
   assert.match(card, /<Switch/);
-  assert.match(card, /checked=\{privateDns\.status\?\.running === true\}/);
+  assert.match(card, /checked=\{privateDnsActive\}/);
   assert.match(card, /onCheckedChange=\{handleToggle\}/);
   assert.match(card, /Selected DNS server:/);
   assert.match(card, /switch-private-dns-protection/);
@@ -53,7 +53,7 @@ test("SafeNet Private DNS requires EULA acceptance before configuration", () => 
   assert.match(card, /setAcceptedEulaVersion\(SAFE_NET_PRIVATE_DNS_EULA_VERSION\)/);
   assert.match(card, /onAccept=\{acceptEula\}/);
   assert.match(privateDnsEula, /data-testid="button-private-dns-eula-accept"/);
-  assert.match(privateDnsEula, /SafeNet Private DNS EULA/);
+  assert.match(privateDnsEula, /SafeNet Private DNS \(VPN Compatibility Mode\) EULA/);
   assert.match(privateDnsEula, /authorize SafeNet to use the Android Private DNS settings/);
 });
 

@@ -220,9 +220,9 @@ test("the dashboard exposes SafeNet Private DNS and local DNS Firewall protectio
   assert.match(dashboardSource, /localVpnConnected=\{localVpn\.connected\}/);
   assert.match(dashboardSource, /onStopLocalVpn=\{localVpn\.stop\}/);
   assert.match(privateDnsCardSource, /SafeNet Private DNS/);
-  assert.match(privateDnsCardSource, /Android&apos;s built-in encrypted DNS setting/);
+  assert.match(privateDnsCardSource, /The switches are linked/);
   assert.match(privateDnsCardSource, /<Switch/);
-  assert.match(privateDnsCardSource, /checked=\{privateDns\.status\?\.running === true\}/);
+  assert.match(privateDnsCardSource, /checked=\{privateDnsActive\}/);
   assert.match(privateDnsCardSource, /onCheckedChange=\{handleToggle\}/);
   assert.match(privateDnsCardSource, /useDnsServers/);
   assert.match(privateDnsCardSource, /Selected DNS server:/);
