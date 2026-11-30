@@ -5,6 +5,7 @@ import android.net.VpnService;
 import android.app.Activity;
 
 import androidx.activity.result.ActivityResult;
+import androidx.core.content.ContextCompat;
 
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
@@ -27,39 +28,11 @@ public final class SafeNetLocalVpnPlugin extends Plugin {
     }
 
     @PluginMethod
-    public void saveProfile(PluginCall call) {
-        String profile = call.getString("profile");
-        try {
-            SafeNetWireGuardController.saveProfile(getContext(), profile);
-            lastError = null;
-            call.resolve(status());
-        } catch (Exception error) {
-            call.reject(error.getMessage() == null
-                    ? "The WireGuard profile could not be saved."
-                    : error.getMessage(), "WIREGUARD_PROFILE_INVALID");
-        }
-    }
-
-    @PluginMethod
-    public void clearProfile(PluginCall call) {
-        BACKEND_EXECUTOR.execute(() -> {
-            try {
-                SafeNetWireGuardController.clearProfile(getContext());
-                lastError = null;
-                call.resolve(status());
-            } catch (Exception error) {
-                lastError = "SafeNet could not stop the WireGuard tunnel before removing its profile.";
-                call.reject(lastError, "WIREGUARD_PROFILE_CLEAR_FAILED");
-            }
-        });
-    }
-
-    @PluginMethod
     public void start(PluginCall call) {
         String resolverType = call.getString("type");
         String primaryAddress = call.getString("primaryAddress");
         if (resolverType == null || primaryAddress == null || primaryAddress.trim().isEmpty()) {
-            call.reject("Select an active DNS server before starting the WireGuard tunnel.");
+            call.reject("Select an active DNS server before starting SafeNet DNS and Firewall.");
             return;
         }
         if (!resolverType.equals("plain") && !resolverType.equals("dot") &&
@@ -98,7 +71,7 @@ public final class SafeNetLocalVpnPlugin extends Plugin {
         if (call == null) return;
         if (result == null || result.getResultCode() != Activity.RESULT_OK) {
             call.reject(
-                "Android VPN permission was canceled. The WireGuard tunnel remains off; try again to enable it.",
+                "Android VPN permission was canceled. SafeNet protection remains off; try again to enable it.",
                 "VPN_PERMISSION_DENIED"
             );
             return;
@@ -110,24 +83,33 @@ public final class SafeNetLocalVpnPlugin extends Plugin {
     public void stop(PluginCall call) {
         BACKEND_EXECUTOR.execute(() -> {
             try {
-                SafeNetWireGuardController.stop(getContext());
+                getContext().startService(new Intent(getContext(), SafeNetLocalVpnService.class)
+                    .setAction(SafeNetLocalVpnService.ACTION_STOP));
+                long deadline = System.currentTimeMillis() + 5000;
+                while (SafeNetLocalVpnService.isRunningNow() && System.currentTimeMillis() < deadline) {
+                    Thread.sleep(100);
+                }
+                if (SafeNetLocalVpnService.isRunningNow()) {
+                    call.reject("SafeNet could not stop its local DNS and Firewall tunnel.", "LOCAL_VPN_STOP_FAILED");
+                    return;
+                }
                 lastError = null;
                 call.resolve(status());
             } catch (Exception error) {
-                lastError = "SafeNet could not stop the WireGuard tunnel.";
-                call.reject(lastError, "WIREGUARD_STOP_FAILED");
+                lastError = "SafeNet could not stop its local DNS and Firewall tunnel.";
+                call.reject(lastError, "LOCAL_VPN_STOP_FAILED");
             }
         });
     }
 
     private JSObject status() {
         JSObject result = new JSObject();
-        boolean connected = SafeNetWireGuardController.isRunning(getContext());
+        boolean connected = SafeNetLocalVpnService.isRunningNow();
         result.put("connected", connected);
-        result.put("profileConfigured", WireGuardProfileStore.hasProfile(getContext()));
-        result.put("shouldRecover", SafeNetWireGuardController.shouldRecover(getContext()));
-        result.put("mode", "wireguard");
-        String error = lastError != null ? lastError : SafeNetWireGuardController.statusError(getContext());
+        result.put("shouldRecover", SafeNetLocalVpnService.shouldRecover(getContext()));
+        result.put("mode", "local_dns");
+        String serviceError = SafeNetLocalVpnService.getLastErrorMessage();
+        String error = lastError != null ? lastError : serviceError;
         if (error != null) result.put("error", error);
         return result;
     }
@@ -135,23 +117,33 @@ public final class SafeNetLocalVpnPlugin extends Plugin {
     private void startBackend(PluginCall call) {
         BACKEND_EXECUTOR.execute(() -> {
             try {
-                SafeNetWireGuardController.start(
-                    getContext(),
-                    call.getString("type"),
-                    call.getString("primaryAddress"),
-                    call.getString("secondaryAddress")
-                );
+                lastError = null;
+                Intent intent = new Intent(getContext(), SafeNetLocalVpnService.class)
+                    .setAction(SafeNetLocalVpnService.ACTION_START)
+                    .putExtra("resolverType", call.getString("type"))
+                    .putExtra("primaryAddress", call.getString("primaryAddress"))
+                    .putExtra("secondaryAddress", call.getString("secondaryAddress"));
+                ContextCompat.startForegroundService(getContext(), intent);
+                long deadline = System.currentTimeMillis() + 15000;
+                while (!SafeNetLocalVpnService.isRunningNow() &&
+                        SafeNetLocalVpnService.getLastErrorMessage() == null &&
+                        System.currentTimeMillis() < deadline) {
+                    Thread.sleep(100);
+                }
+                if (!SafeNetLocalVpnService.isRunningNow()) {
+                    String startError = SafeNetLocalVpnService.getLastErrorMessage();
+                    call.reject(startError == null
+                        ? "SafeNet DNS and Firewall did not start in time."
+                        : startError, "LOCAL_VPN_START_FAILED");
+                    return;
+                }
                 lastError = null;
                 call.resolve(status());
-            } catch (IllegalArgumentException | IllegalStateException error) {
-                lastError = error.getMessage();
-                call.reject(lastError, "WIREGUARD_START_FAILED");
             } catch (Exception error) {
-                lastError = "WireGuard could not start. Check the peer profile and network.";
-                call.reject(lastError, "WIREGUARD_START_FAILED");
-        } catch (LinkageError error) {
-            lastError = "The WireGuard engine is unavailable in this Android build.";
-            call.reject(lastError, "WIREGUARD_ENGINE_UNAVAILABLE");
+                lastError = error.getMessage() == null
+                    ? "SafeNet DNS and Firewall could not start."
+                    : error.getMessage();
+                call.reject(lastError, "LOCAL_VPN_START_FAILED");
             }
         });
     }

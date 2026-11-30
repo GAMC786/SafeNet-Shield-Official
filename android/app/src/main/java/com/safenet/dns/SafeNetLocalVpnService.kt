@@ -163,7 +163,8 @@ class SafeNetLocalVpnService : VpnService() {
         }
         tun = pfd
         try {
-            tunnel = Bridge.newTunnel(pfd.detachFd().toLong(), 1500L, "RELAY", FlowHandler())
+            val engineDescriptor = ParcelFileDescriptor.dup(pfd.fileDescriptor)
+            tunnel = Bridge.newTunnel(engineDescriptor.detachFd().toLong(), 1500L, "RELAY", FlowHandler())
             dnscryptResolver = Bridge.newDnscryptResolver()
             running = true
         } catch (error: Exception) {

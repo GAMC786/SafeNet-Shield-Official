@@ -56,7 +56,7 @@
         </activity>
 
         <service
-            android:name="com.wireguard.android.backend.GoBackend$VpnService"
+            android:name=".SafeNetLocalVpnService"
             android:exported="false"
             android:foregroundServiceType="systemExempted"
             android:permission="android.permission.BIND_VPN_SERVICE">

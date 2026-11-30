@@ -11,7 +11,7 @@ import { SafeNetVpn } from "@/hooks/use-vpn";
 import { enqueueNativeCommand } from "@/lib/native-command-queue";
 import { usePersistentState } from "@/hooks/use-persistent-state";
 
-const LOCAL_VPN_EULA_VERSION = "2026-11-29-wireguard-full-tunnel";
+const LOCAL_VPN_EULA_VERSION = "2026-11-30-local-dns-firewall";
 
 export function LocalDnsVpnCard() {
   const { data: dnsServers } = useDnsServers();
@@ -22,9 +22,7 @@ export function LocalDnsVpnCard() {
   const recoveryAttemptedKey = useRef<string | null>(null);
   const [eulaOpen, setEulaOpen] = useState(false);
   const [preparing, setPreparing] = useState(false);
-  const [profileBusy, setProfileBusy] = useState(false);
   const [startError, setStartError] = useState<string | null>(null);
-  const profileInput = useRef<HTMLInputElement>(null);
   const [acceptedEulaVersion, setAcceptedEulaVersion] = usePersistentState<string | null>(
     "safenet-local-vpn-eula-version",
     null,
@@ -36,10 +34,6 @@ export function LocalDnsVpnCard() {
 
   const start = async () => {
     if (!activeDns) return;
-    if (!localVpn.profileConfigured) {
-      setStartError("Import a WireGuard peer profile before turning on the full tunnel.");
-      return;
-    }
     setPreparing(true);
     setStartError(null);
     try {
@@ -56,40 +50,13 @@ export function LocalDnsVpnCard() {
         secondaryAddress: activeDns.secondaryAddress,
       });
       if (!status?.connected) {
-        throw new Error(localVpn.error || "SafeNet could not start the WireGuard tunnel.");
+        throw new Error(localVpn.error || "SafeNet could not start DNS and Firewall protection.");
       }
       appliedResolverKey.current = resolverKey;
     } catch (error) {
       setStartError(error instanceof Error ? error.message : "Could not prepare phone DNS protection.");
     } finally {
       setPreparing(false);
-    }
-  };
-
-  const importProfile = async (file: File | undefined) => {
-    if (!file) return;
-    setProfileBusy(true);
-    setStartError(null);
-    try {
-      const profile = await file.text();
-      await localVpn.saveProfile(profile);
-      if (profileInput.current) profileInput.current.value = "";
-    } catch (error) {
-      setStartError(error instanceof Error ? error.message : "Could not import the WireGuard profile.");
-    } finally {
-      setProfileBusy(false);
-    }
-  };
-
-  const removeProfile = async () => {
-    setProfileBusy(true);
-    setStartError(null);
-    try {
-      await localVpn.clearProfile();
-    } catch (error) {
-      setStartError(error instanceof Error ? error.message : "Could not remove the WireGuard profile.");
-    } finally {
-      setProfileBusy(false);
     }
   };
 
@@ -143,16 +110,14 @@ export function LocalDnsVpnCard() {
   const statusText = !localVpn.supported
     ? "Available in the SafeNet Android app."
     : preparing || localVpn.busy
-      ? "Preparing the encrypted WireGuard tunnel…"
+      ? "Starting SafeNet DNS and Firewall protection…"
       : localVpn.connected
-        ? `Encrypted full-device tunnel active · DNS uses ${activeDns?.name ?? "the selected resolver"}.`
+        ? `DNS and Firewall protection active · using ${activeDns?.name ?? "the selected resolver"}.`
         : localVpn.shouldRecover
-          ? "Reconnecting the WireGuard tunnel…"
-        : localVpn.profileConfigured && activeDns
-          ? "Off · turn on to send phone traffic through the WireGuard peer."
-          : !localVpn.profileConfigured
-            ? "Import a WireGuard peer profile to enable the full tunnel."
-          : "Select a DNS resolver before enabling phone protection.";
+          ? "Restoring SafeNet DNS and Firewall protection…"
+          : activeDns
+            ? "Off · turn on to filter DNS and apply firewall rules on this phone."
+            : "Select a DNS resolver before enabling phone protection.";
 
   return (
     <CyberCard className="w-full">
@@ -170,7 +135,7 @@ export function LocalDnsVpnCard() {
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2 text-sm font-semibold">
             <ShieldCheck className="h-4 w-4 text-cyan-300" />
-            SafeNet WireGuard tunnel
+            SafeNet DNS and Firewall
           </div>
           <Badge variant="outline" className={localVpn.connected
             ? "border-emerald-400/40 bg-emerald-400/10 text-emerald-300"
@@ -180,53 +145,25 @@ export function LocalDnsVpnCard() {
         </div>
         <div className="flex items-center justify-between gap-4 rounded-md border border-white/10 bg-background/30 p-3">
           <div className="space-y-1">
-            <p className="text-sm font-medium">Route phone traffic through WireGuard</p>
+            <p className="text-sm font-medium">Protect DNS and apply firewall rules</p>
             <p aria-live="polite" className="text-xs text-muted-foreground">{statusText}</p>
           </div>
           <Switch
             checked={localVpn.connected}
-            disabled={!localVpn.supported || preparing || localVpn.busy ||
-              ((!activeDns || !localVpn.profileConfigured) && !localVpn.connected)}
+            disabled={!localVpn.supported || preparing || localVpn.busy || (!activeDns && !localVpn.connected)}
             onCheckedChange={toggle}
-            aria-label="SafeNet WireGuard tunnel"
+            aria-label="SafeNet DNS and Firewall protection"
             data-testid="switch-local-dns-vpn"
           />
         </div>
         <p className="text-xs text-muted-foreground">
-          Your WireGuard peer carries phone traffic through an encrypted tunnel. SafeNet applies its
-          DNS resolver and firewall rules in that tunnel. A peer profile is stored encrypted on this
-          phone; importing it does not upload it to SafeNet.
+          SafeNet uses a local Android VPN interface to filter DNS and enforce supported firewall
+          rules. It does not connect to a remote VPN server or hide your public IP. Apps that use
+          their own encrypted DNS may bypass DNS filtering.
         </p>
-        <div className="flex flex-wrap items-center gap-2">
-          <input
-            ref={profileInput}
-            type="file"
-            accept=".conf,text/plain"
-            className="max-w-full text-xs"
-            aria-label="Import WireGuard peer profile"
-            data-testid="input-wireguard-profile"
-            disabled={!localVpn.supported || profileBusy || localVpn.busy || localVpn.connected}
-            onChange={(event) => void importProfile(event.currentTarget.files?.[0])}
-          />
-          {localVpn.profileConfigured && (
-            <button
-              type="button"
-              className="text-xs text-amber-200 underline disabled:opacity-50"
-              disabled={profileBusy || localVpn.busy || localVpn.connected}
-              onClick={() => void removeProfile()}
-            >
-              Remove profile
-            </button>
-          )}
-        </div>
-        {localVpn.profileConfigured && (
-          <p className="text-xs text-emerald-200">WireGuard profile is encrypted and saved on this phone.</p>
-        )}
-        {(startError || localVpn.error || (localVpn.supported && (!activeDns || !localVpn.profileConfigured) && !localVpn.connected)) && (
+        {(startError || localVpn.error || (localVpn.supported && !activeDns && !localVpn.connected)) && (
           <p role="status" data-testid="local-dns-vpn-error" className="text-xs text-amber-200">
-            {startError ?? localVpn.error ?? (!localVpn.profileConfigured
-              ? "Import a WireGuard peer profile to continue."
-              : "Choose a DNS provider on Firewall or DNS Servers first.")}
+            {startError ?? localVpn.error ?? "Choose a DNS provider on Firewall or DNS Servers first."}
           </p>
         )}
       </div>

@@ -5,8 +5,7 @@ import { enqueueNativeCommand } from "@/lib/native-command-queue";
 type LocalVpnStatus = {
   connected: boolean;
   shouldRecover?: boolean;
-  profileConfigured?: boolean;
-  mode: "wireguard";
+  mode: "local_dns";
   error?: string;
 };
 export type LocalVpnResolver = {
@@ -18,8 +17,6 @@ type LocalVpnPlugin = {
   getStatus(): Promise<LocalVpnStatus>;
   start(resolver: LocalVpnResolver): Promise<LocalVpnStatus>;
   stop(): Promise<LocalVpnStatus>;
-  saveProfile(options: { profile: string }): Promise<LocalVpnStatus>;
-  clearProfile(): Promise<LocalVpnStatus>;
 };
 
 const LocalVpn = registerPlugin<LocalVpnPlugin>("SafeNetLocalVpn");
@@ -41,7 +38,7 @@ export function useLocalVpn() {
       });
       return next;
     } catch (cause) {
-      setStatus({ connected: false, mode: "wireguard" });
+      setStatus({ connected: false, mode: "local_dns" });
       setError(cause instanceof Error ? cause.message : "Local VPN status is unavailable.");
       return null;
     }
@@ -87,49 +84,14 @@ export function useLocalVpn() {
     }
   }, [refresh]);
 
-  const saveProfile = useCallback(async (profile: string) => {
-    setBusy(true);
-    setError(null);
-    try {
-      const next = await enqueueNativeCommand(() => LocalVpn.saveProfile({ profile }));
-      setStatus(next);
-      return next;
-    } catch (cause) {
-      const message = cause instanceof Error ? cause.message : "Could not save the WireGuard profile.";
-      setError(message);
-      throw new Error(message);
-    } finally {
-      setBusy(false);
-    }
-  }, []);
-
-  const clearProfile = useCallback(async () => {
-    setBusy(true);
-    setError(null);
-    try {
-      const next = await enqueueNativeCommand(() => LocalVpn.clearProfile());
-      setStatus(next);
-      return next;
-    } catch (cause) {
-      const message = cause instanceof Error ? cause.message : "Could not remove the WireGuard profile.";
-      setError(message);
-      throw new Error(message);
-    } finally {
-      setBusy(false);
-    }
-  }, []);
-
   return {
     supported,
     connected: status?.connected === true,
     shouldRecover: status?.shouldRecover === true,
-    profileConfigured: status?.profileConfigured === true,
     busy,
     error,
     refresh,
     start: (resolver: LocalVpnResolver) => run("start", resolver),
     stop: () => run("stop"),
-    saveProfile,
-    clearProfile,
   };
 }

@@ -179,19 +179,19 @@ test("the native plugin keeps Private DNS and shared features", () => {
     assert.match(pluginSource, new RegExp(`void ${method}\\(`));
   }
   assert.doesNotMatch(pluginSource, /SafeNetDnsVpnService/);
-  assert.match(localVpnPluginSource, /SafeNetWireGuardController\.start/);
-  assert.match(localVpnPluginSource, /saveProfile/);
+  assert.match(localVpnPluginSource, /SafeNetLocalVpnService\.ACTION_START/);
+  assert.doesNotMatch(localVpnPluginSource, /SafeNetWireGuardController\.start/);
   assert.match(wireGuardControllerSource, /requireFullTunnelRoutes/);
 });
 
-test("the Android manifest declares only the WireGuard VPN service", () => {
+test("the Android manifest declares only SafeNet's local DNS VPN service", () => {
   assert.match(
     manifestSource,
-    /android:name="com\.wireguard\.android\.backend\.GoBackend\$VpnService"/,
+    /android:name="\.SafeNetLocalVpnService"/,
   );
   assert.match(manifestSource, /android\.permission\.BIND_VPN_SERVICE/);
   assert.match(manifestSource, /android\.permission\.FOREGROUND_SERVICE_SYSTEM_EXEMPTED/);
-  assert.doesNotMatch(manifestSource, /android:name="\.SafeNetLocalVpnService"/);
+  assert.doesNotMatch(manifestSource, /com\.wireguard\.android\.backend\.GoBackend\$VpnService/);
   assert.doesNotMatch(manifestSource, /SafeNetDnsVpnService/);
   assert.match(androidVariablesSource, /minSdkVersion\s*=\s*26/);
   assert.doesNotMatch(manifestSource, /SafeNetVpnTileService/);
@@ -215,7 +215,7 @@ test("App Lock treats removed packages as no longer suspended", () => {
   );
 });
 
-test("the dashboard exposes SafeNet Private DNS while retaining native VPN build coverage", () => {
+test("the dashboard exposes SafeNet Private DNS and local DNS Firewall protection", () => {
   assert.match(dashboardSource, /<PrivateDnsCard\s*\/>/);
   assert.match(privateDnsCardSource, /SafeNet Private DNS/);
   assert.match(privateDnsCardSource, /Android&apos;s built-in encrypted DNS setting/);
@@ -225,11 +225,8 @@ test("the dashboard exposes SafeNet Private DNS while retaining native VPN build
   assert.match(privateDnsCardSource, /useDnsServers/);
   assert.match(privateDnsCardSource, /Selected DNS server:/);
   assert.match(privateDnsCardSource, /Android protects this system setting/);
-  assert.match(wireGuardControllerSource, /Tunnel\.State\.UP/);
-  assert.match(wireGuardControllerSource, /resolverEnvelope/);
-  assert.match(wireGuardControllerSource, /requireFullTunnelRoutes/);
   assert.match(localVpnPluginSource, /@CapacitorPlugin\(name = "SafeNetLocalVpn"\)/);
-  assert.match(localVpnPluginSource, /WIREGUARD_ENGINE_UNAVAILABLE/);
+  assert.match(localVpnPluginSource, /LOCAL_VPN_START_FAILED/);
   assert.doesNotMatch(dashboardSource, /WindscribeVpnCard/);
 });
 
