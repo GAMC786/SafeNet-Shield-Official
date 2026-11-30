@@ -21,6 +21,7 @@
 - [Playwright failure simulation](playwright-failure-simulation.md) — simulate client request failures with invalid JSON when strict no-console assertions would treat mocked HTTP errors as browser errors.
 - [DDNS status polling boundary](ddns-status-polling-boundary.md) — 500 ms refresh is for local status visibility only; external DDNS provider writes remain scheduler- or user-triggered.
 - [Development schema sync](development-schema-sync.md) — apply additive shared-schema changes to the development database before runtime verification on an unmerged branch.
+- [Drizzle table-filter completeness](drizzle-table-filter-completeness.md) — every app table declared in `shared/schema.ts` must also be listed in `drizzle.config.ts` or `db:push` can try to recreate existing tables.
 - [Cloudflare mobile upload probes](cloudflare-mobile-upload-probes.md) — Android WebViews may fail large upload probes; keep mobile uploads small and report bounded partial results.
 - [Cloudflare hosted retry timing](cloudflare-hosted-retry-timing.md) — hosted Chromium needs bounded 60-second recovery waits and may expose either retry or resume state.
 - [Android call-screening API compatibility](android-call-screening-api-compatibility.md) — use RoleManager for the role request; the pinned SDK does not expose Intent.EXTRA_ROLE_NAME.
@@ -106,6 +107,7 @@
 - [Windscribe firewall boundary](windscribe-firewall-boundary.md) — the SDNS wrapper redirects virtual-resolver queries but does not enforce synced SafeNet DNS policy.
 - [DNS Firewall provider strategy](dns-firewall-provider-strategy.md) — prefer provider-hosted encrypted DNS; separate paid resolver hosting is not feasible for the user.
 - [DNS native blocklist capability](dns-native-blocklist-capability.md) — expose only documented account-level provider filters; keep those controls separate from SafeNet-owned rule sync.
+- [Custom blocklist ownership](custom-dns-blocklist-ownership.md) — imported SafeNet blocklists belong to one account; never expose one owner's active DNS rules to another.
 - [Secure Dialer integration boundary](secure-dialer-integration-boundary.md) — link to the standalone Android app; its project has no network permission and GitHub forbids embedding repository pages.
 - [Android Google sign-in boundary](android-google-sign-in-boundary.md) — do not run Google OAuth inside the app WebView; use Clerk's native Android flow and production provider setup.
 - [Google-only authentication](supabase-auth-migration-target.md) — use Google's official sign-in with SafeNet-owned sessions and preserve existing canonical account IDs.

@@ -94,6 +94,9 @@ export const blocklists = pgTable("blocklists", {
 
 export const customDnsBlocklists = pgTable("custom_dns_blocklists", {
   id: serial("id").primaryKey(),
+  // Nullable only to retain any pre-account-scoping rows; those legacy rows
+  // are intentionally excluded from every signed-in user's queries.
+  ownerId: text("owner_id"),
   name: text("name").notNull(),
   sourceUrl: text("source_url").notNull(),
   domains: json("domains").$type<string[]>().notNull().default([]),

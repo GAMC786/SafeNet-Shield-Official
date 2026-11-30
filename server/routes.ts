@@ -140,7 +140,7 @@ export async function registerRoutes(
   routeStorage?: IStorage,
   options: {
     seed?: boolean;
-    getCustomDnsBlocklists?: typeof getCustomDnsBlocklistsForFirewall;
+    getCustomDnsBlocklists?: (ownerId: string) => ReturnType<typeof getCustomDnsBlocklistsForFirewall>;
   } = {},
 ): Promise<Server> {
   const storage = routeStorage ?? defaultStorage;
@@ -428,7 +428,7 @@ export async function registerRoutes(
       storage.getSettings(),
       storage.getFirewallRules(),
       storage.getBlocklists(),
-      getCustomDnsBlocklists(),
+      getCustomDnsBlocklists(getRequestUserId(req) ?? ""),
     ]);
     res.json(firewallConfigSchema.parse({
       settings: publicSettings(settings),
