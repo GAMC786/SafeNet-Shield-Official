@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { useSettings, useUpdateSettings } from "@/hooks/use-settings";
+import { useFirewallConfig } from "@/hooks/use-firewall-config";
 import { useBlocklists, useCreateBlocklist, useDeleteBlocklist } from "@/hooks/use-blocklists";
 import { useUpdateBlocklist } from "@/hooks/use-blocklists";
 import { useFirewallRules, useCreateFirewallRule, useUpdateFirewallRule, useDeleteFirewallRule } from "@/hooks/use-firewall-rules";
@@ -53,6 +54,7 @@ function isValidPresetIpAddress(value: string) {
 }
 
 export default function Firewall() {
+  useFirewallConfig();
   const { toast } = useToast();
   const { data: dnsServers } = useDnsServers();
   const { data: blocklists } = useBlocklists();
@@ -69,6 +71,7 @@ export default function Firewall() {
   const localVpn = useLocalVpn();
   const firewallEnabled = settings?.firewallEnabled ?? false;
   const preventDnsOverrides = settings?.preventDnsOverrides ?? true;
+  const blockEncryptedDnsPorts = settings?.blockEncryptedDnsPorts ?? false;
   const [newDomain, setNewDomain] = usePersistentState("safenet-firewall-new-domain", "");
   const [newDomainAction, setNewDomainAction] = usePersistentState<"allow" | "block">(
     "safenet-firewall-new-domain-action",
@@ -503,6 +506,30 @@ export default function Firewall() {
                 onCheckedChange={(checked) => updateSettings.mutate({ preventDnsOverrides: checked })}
                 aria-label="Save DNS Override Policy"
                 data-testid="switch-prevent-dns-overrides"
+              />
+            </div>
+          </CyberCard>
+
+          <CyberCard className="border-amber-400/20 bg-amber-400/5">
+            <div className="flex items-center justify-between gap-4">
+              <div className="flex items-start gap-3">
+                <LockKeyhole className="mt-0.5 h-5 w-5 shrink-0 text-amber-300" />
+                <div>
+                  <h3 className="font-display font-bold text-white">Block common encrypted DNS ports</h3>
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    When SafeNet VPN and Firewall are active, block app traffic on TCP/UDP 853 and UDP 784, commonly used by DNS-over-TLS and DNS-over-QUIC.
+                  </p>
+                  <p className="mt-2 text-xs text-amber-200">
+                    This does not block DNS-over-HTTPS on port 443, DNS inside another VPN, or custom encrypted-DNS ports.
+                  </p>
+                </div>
+              </div>
+              <Switch
+                checked={blockEncryptedDnsPorts}
+                disabled={!settings || updateSettings.isPending}
+                onCheckedChange={(checked) => updateSettings.mutate({ blockEncryptedDnsPorts: checked })}
+                aria-label="Block common encrypted DNS ports"
+                data-testid="switch-block-encrypted-dns-ports"
               />
             </div>
           </CyberCard>

@@ -113,6 +113,60 @@ public class DnsFirewallTest {
     }
 
     @Test
+    public void encryptedDnsPortProtectionBlocksDoTAndCommonDoQPortsOnlyWhenEnabled() throws Exception {
+        DnsFirewall firewall = DnsFirewall.fromJson(
+            "{\"settings\":{\"firewallEnabled\":true,\"preventDnsOverrides\":true,"
+                + "\"blockEncryptedDnsPorts\":true},\"rules\":[],\"blocklists\":[]}"
+        );
+
+        assertEquals(
+            DnsFirewall.Decision.BLOCK,
+            firewall.evaluateNetworkAccessRule("10.111.0.2", "198.51.100.8", "tcp", 853)
+        );
+        assertEquals(
+            DnsFirewall.Decision.BLOCK,
+            firewall.evaluateNetworkAccessRule("10.111.0.2", "198.51.100.8", "udp", 853)
+        );
+        assertEquals(
+            DnsFirewall.Decision.BLOCK,
+            firewall.evaluateNetworkAccessRule("10.111.0.2", "198.51.100.8", "udp", 784)
+        );
+        assertEquals(
+            DnsFirewall.Decision.ALLOW,
+            firewall.evaluateNetworkAccessRule("10.111.0.2", "198.51.100.8", "tcp", 443)
+        );
+        assertEquals(
+            DnsFirewall.Decision.ALLOW,
+            firewall.evaluateNetworkAccessRule("10.111.0.2", "198.51.100.8", "udp", 53)
+        );
+    }
+
+    @Test
+    public void missingEncryptedDnsSettingRemainsCompatibleWithOlderSnapshots() throws Exception {
+        DnsFirewall firewall = DnsFirewall.fromJson(
+            "{\"settings\":" + SETTINGS + ",\"rules\":[],\"blocklists\":[]}"
+        );
+
+        assertEquals(
+            DnsFirewall.Decision.ALLOW,
+            firewall.evaluateNetworkAccessRule("10.111.0.2", "198.51.100.8", "tcp", 853)
+        );
+    }
+
+    @Test
+    public void encryptedDnsPortProtectionRequiresTheFirewallMasterSwitch() throws Exception {
+        DnsFirewall firewall = DnsFirewall.fromJson(
+            "{\"settings\":{\"firewallEnabled\":false,\"preventDnsOverrides\":true,"
+                + "\"blockEncryptedDnsPorts\":true},\"rules\":[],\"blocklists\":[]}"
+        );
+
+        assertEquals(
+            DnsFirewall.Decision.ALLOW,
+            firewall.evaluateNetworkAccessRule("10.111.0.2", "198.51.100.8", "tcp", 853)
+        );
+    }
+
+    @Test
     public void preventDnsOverridesBlocksExternalDestinationsBeforeAllowRules() throws Exception {
         DnsFirewall firewall = DnsFirewall.fromJson(
             "{\"settings\":" + SETTINGS

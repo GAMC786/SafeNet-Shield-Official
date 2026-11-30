@@ -45,6 +45,7 @@ public final class DnsFirewall {
 
     private final boolean enabled;
     private final boolean preventDnsOverrides;
+    private final boolean blockEncryptedDnsPorts;
     private final List<AccessRule> accessRules;
     private final List<Filter> filters;
     private final boolean failClosed;
@@ -52,23 +53,25 @@ public final class DnsFirewall {
     private DnsFirewall(
         boolean enabled,
         boolean preventDnsOverrides,
+        boolean blockEncryptedDnsPorts,
         List<AccessRule> accessRules,
         List<Filter> filters,
         boolean failClosed
     ) {
         this.enabled = enabled;
         this.preventDnsOverrides = preventDnsOverrides;
+        this.blockEncryptedDnsPorts = blockEncryptedDnsPorts;
         this.accessRules = Collections.unmodifiableList(new ArrayList<>(accessRules));
         this.filters = Collections.unmodifiableList(new ArrayList<>(filters));
         this.failClosed = failClosed;
     }
 
     public static DnsFirewall allowAll() {
-        return new DnsFirewall(false, true, Collections.emptyList(), Collections.emptyList(), false);
+        return new DnsFirewall(false, true, false, Collections.emptyList(), Collections.emptyList(), false);
     }
 
     public static DnsFirewall failClosed() {
-        return new DnsFirewall(true, true, Collections.emptyList(), Collections.emptyList(), true);
+        return new DnsFirewall(true, true, false, Collections.emptyList(), Collections.emptyList(), true);
     }
 
     boolean isEnabled() {
@@ -90,6 +93,10 @@ public final class DnsFirewall {
         }
         if (!(settings.opt("preventDnsOverrides") instanceof Boolean)) {
             throw new JSONException("The DNS override protection setting is invalid.");
+        }
+        if (settings.has("blockEncryptedDnsPorts") &&
+            !(settings.opt("blockEncryptedDnsPorts") instanceof Boolean)) {
+            throw new JSONException("The encrypted DNS port protection setting is invalid.");
         }
         List<AccessRule> rules = new ArrayList<>();
         for (int index = 0; index < rulesJson.length(); index++) {
@@ -146,6 +153,7 @@ public final class DnsFirewall {
         return new DnsFirewall(
             settings.optBoolean("firewallEnabled", false),
             settings.optBoolean("preventDnsOverrides", true),
+            settings.optBoolean("blockEncryptedDnsPorts", false),
             rules,
             filters,
             false
@@ -164,6 +172,11 @@ public final class DnsFirewall {
     ) {
         if (!enabled) {
             return Decision.ALLOW;
+        }
+        if (blockEncryptedDnsPorts &&
+            ((destinationPort == 853 && (protocol.equals("tcp") || protocol.equals("udp"))) ||
+                (destinationPort == 784 && protocol.equals("udp")))) {
+            return Decision.BLOCK;
         }
         for (AccessRule rule : accessRules) {
             if (rule.matchesNetwork(sourceAddress, destinationAddress, protocol, destinationPort)) {

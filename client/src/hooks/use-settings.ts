@@ -36,19 +36,22 @@ export function useUpdateSettings() {
       const previous = queryClient.getQueryData<PublicAppSettings>(queryKey);
       queryClient.setQueryData<PublicAppSettings>(queryKey, (current) => {
         if (!current) return current;
-        const { preventDnsOverrides, ...otherUpdates } = data;
+        const { preventDnsOverrides, blockEncryptedDnsPorts, ...otherUpdates } = data;
         return {
           ...current,
           ...otherUpdates,
           preventDnsOverrides: preventDnsOverrides ?? current.preventDnsOverrides,
+          blockEncryptedDnsPorts: blockEncryptedDnsPorts ?? current.blockEncryptedDnsPorts,
         };
       });
       return { previous };
     },
     onSuccess: (updatedSettings) => {
       queryClient.setQueryData([api.settings.get.path], updatedSettings);
-      void queryClient.invalidateQueries({ queryKey: [api.settings.get.path] });
-      void queryClient.invalidateQueries({ queryKey: firewallConfigQueryKey });
+      return Promise.all([
+        queryClient.invalidateQueries({ queryKey: [api.settings.get.path] }),
+        queryClient.invalidateQueries({ queryKey: firewallConfigQueryKey }),
+      ]);
     },
     onError: (error: Error, _data, context) => {
       if (context?.previous) {
