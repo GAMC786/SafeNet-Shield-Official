@@ -42,6 +42,7 @@ public final class FirestackVpnService extends VpnService {
     private static final String ADGUARD_BOOTSTRAP = "94.140.14.14,94.140.15.15";
     private final ExecutorService tunnelExecutor = Executors.newSingleThreadExecutor();
     private Tunnel tunnel;
+    private ParcelFileDescriptor vpnInterface;
     private String activeProvider;
     private String activeEndpoint;
 
@@ -129,10 +130,21 @@ public final class FirestackVpnService extends VpnService {
             .addRoute("fd00:6e76:6376::1", 128)
             .establish();
         if (descriptor == null) throw new IllegalStateException("Android did not establish the test TUN.");
-        int fd = descriptor.detachFd();
-        tunnel = Intra.connect(fd, 1500, 1500,
-            "10.111.0.2/32,fd00:6e76:6376::2/128",
-            "10.111.0.1,fd00:6e76:6376::1", dns, callbacks);
+        ParcelFileDescriptor firestackDescriptor = null;
+        try {
+            vpnInterface = descriptor;
+            firestackDescriptor = ParcelFileDescriptor.dup(descriptor.getFileDescriptor());
+            int fd = firestackDescriptor.detachFd();
+            firestackDescriptor = null;
+            tunnel = Intra.connect(fd, 1500, 1500,
+                "10.111.0.2/32,fd00:6e76:6376::2/128",
+                "10.111.0.1,fd00:6e76:6376::1", dns, callbacks);
+        } finally {
+            if (firestackDescriptor != null) {
+                try { firestackDescriptor.close(); }
+                catch (Exception error) { Log.w(TAG, "Could not close Firestack descriptor", error); }
+            }
+        }
         if (tunnel == null || !tunnel.isConnected()) {
             throw new IllegalStateException("Firestack did not connect the test TUN.");
         }
@@ -177,6 +189,11 @@ public final class FirestackVpnService extends VpnService {
             catch (RuntimeException error) { Log.w(TAG, "Firestack disconnect failed", error); }
             tunnel = null;
         }
+        if (vpnInterface != null) {
+            try { vpnInterface.close(); }
+            catch (Exception error) { Log.w(TAG, "Could not close Android VPN interface", error); }
+            vpnInterface = null;
+        }
         activeProvider = null;
         activeEndpoint = null;
     }
@@ -184,6 +201,15 @@ public final class FirestackVpnService extends VpnService {
     private synchronized void stopTunnel() {
         disconnectTunnel();
         stopForeground(STOP_FOREGROUND_REMOVE);
+    }
+
+    @Override
+    public void onRevoke() {
+        tunnelExecutor.execute(() -> {
+            stopTunnel();
+            sendStatus("VPN test disconnected by Android.");
+            stopSelf();
+        });
     }
 
     @Override

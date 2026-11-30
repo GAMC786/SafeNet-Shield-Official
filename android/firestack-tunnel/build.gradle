@@ -29,8 +29,8 @@ android {
         applicationId "com.safenet.firestackprototype"
         minSdk rootProject.ext.minSdkVersion
         targetSdk rootProject.ext.targetSdkVersion
-        versionCode 2
-        versionName "0.2-prototype"
+        versionCode 3
+        versionName "0.3-prototype"
         // The published AAR's 32-bit libraries use 4 KB LOAD alignment.
         // Keep this compatibility-only APK to the verified 16 KB ABIs.
         ndk {
