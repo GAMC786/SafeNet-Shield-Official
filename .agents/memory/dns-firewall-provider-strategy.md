@@ -14,3 +14,9 @@ Prioritize selective DNS-name filtering over broad port blocking. The user chose
 **Why:** The user said SafeNet should focus on filtering rather than overblocking.
 
 **How to apply:** Keep SafeNet's normal protection focused on DNS queries and domain rules. Do not add broad port-wide blocking unless the user asks for it again.
+
+The user reported SafeNet's local VPN and their AdGuard custom Private DNS hostname both working with Spotify. An earlier offline state recovered after switching to Automatic, but later continued working after restoring the AdGuard hostname.
+
+**Why:** The offline episode was not reproducible and did not prove that AdGuard DNS or SafeNet filtering caused it.
+
+**How to apply:** Do not attribute a future app-specific outage to SafeNet or AdGuard based only on this episode; repeat a controlled test before changing filtering rules.
