@@ -483,8 +483,19 @@ abstract class SafeNetUiInstrumentationTestBase {
     public void packagedSpeedTestAndSoundtrackSurviveAndroidPolicies() throws Exception {
         waitForWebView(
             "document.getElementById('startup-loader') === null && " +
-                "document.readyState === 'complete'"
+                "document.readyState === 'complete' && " +
+                "document.querySelector('[aria-label=\"Soundtrack Off\"]') !== null"
         );
+        JSONObject enabledSoundtrack = callWebView(
+            "(() => {" +
+                "const toggle = document.querySelector('[data-testid=\"switch-soundtrack\"]');" +
+                "if (!toggle) return false;" +
+                "toggle.click();" +
+                "return true;" +
+            "})()"
+        );
+        assertTrue("The Dashboard toggle must enable the soundtrack after startup",
+            enabledSoundtrack.optBoolean("value", false));
         waitForWebView(
             "(() => {" +
                 "const audio = document.getElementById('safenet-soundtrack-audio');" +
@@ -598,7 +609,7 @@ abstract class SafeNetUiInstrumentationTestBase {
         Log.i(
             "SafeNetMediaSmoke",
             "MEDIA_SMOKE result=PASS speedtest_frame=PASS full_page_fallback=PASS " +
-                "soundtrack=PLAYING after_android_tap=PASS"
+                "soundtrack=PLAYING after_dashboard_toggle=PASS"
         );
     }
 
@@ -607,32 +618,22 @@ abstract class SafeNetUiInstrumentationTestBase {
         openDashboardWithoutActiveResolver();
         waitForWebView(
             "document.querySelector('[data-testid=\"switch-soundtrack\"]') !== null && " +
-                "document.querySelector('[aria-label=\"Soundtrack On\"]') !== null"
+                "document.querySelector('[aria-label=\"Soundtrack Off\"]') !== null && " +
+                "window.localStorage.getItem('safenet-soundtrack-muted') === 'true'"
         );
 
         JSONObject capture = installSoundtrackErrorCapture();
         assertTrue("Could not install soundtrack error capture",
             capture.optBoolean("value", false));
 
-        UiObject2 soundtrackOn = device.wait(
-            Until.findObject(By.desc("Soundtrack On")),
-            UI_TIMEOUT_MILLIS
-        );
-        assertNotNull("The Dashboard Soundtrack toggle must be accessible when enabled",
-            soundtrackOn);
-        soundtrackOn.click();
-
-        waitForWebView(
+        JSONObject startupState = callWebView(
             "(() => {" +
                 "const audio = document.getElementById('safenet-soundtrack-audio');" +
-                "const toggle = document.querySelector('[data-testid=\"switch-soundtrack\"]');" +
-                "return Boolean(audio && toggle && " +
-                    "toggle.getAttribute('aria-label') === 'Soundtrack Off' && " +
-                    "toggle.getAttribute('aria-checked') === 'false' && " +
-                    "window.localStorage.getItem('safenet-soundtrack-muted') === 'true' && " +
-                    "audio.paused && audio.muted && audio.currentTime <= 0.05);" +
+                "return Boolean(audio && audio.paused && audio.muted && audio.currentTime <= 0.05);" +
             "})()"
         );
+        assertTrue("Soundtrack must stay stopped on initial startup",
+            startupState.optBoolean("value", false));
 
         pauseAndResumeActivity();
         waitForWebView(
@@ -715,33 +716,15 @@ abstract class SafeNetUiInstrumentationTestBase {
                 "const audio = document.getElementById('safenet-soundtrack-audio');" +
                 "const toggle = document.querySelector('[data-testid=\"switch-soundtrack\"]');" +
                 "return Boolean(audio && toggle && " +
-                    "toggle.getAttribute('aria-label') === 'Soundtrack On' && " +
-                    "window.localStorage.getItem('safenet-soundtrack-muted') !== 'true');" +
+                    "toggle.getAttribute('aria-label') === 'Soundtrack Off' && " +
+                    "window.localStorage.getItem('safenet-soundtrack-muted') === 'true' && " +
+                    "audio.paused && audio.muted);" +
             "})()"
         );
 
         JSONObject capture = installSoundtrackErrorCapture();
         assertTrue("Could not install soundtrack boundary error capture",
             capture.optBoolean("value", false));
-
-        UiObject2 soundtrackOn = device.wait(
-            Until.findObject(By.desc("Soundtrack On")),
-            UI_TIMEOUT_MILLIS
-        );
-        assertNotNull("The Dashboard Soundtrack toggle must be accessible when enabled",
-            soundtrackOn);
-        soundtrackOn.click();
-
-        waitForWebView(
-            "(() => {" +
-                "const audio = document.getElementById('safenet-soundtrack-audio');" +
-                "const toggle = document.querySelector('[data-testid=\"switch-soundtrack\"]');" +
-                "return Boolean(audio && toggle && " +
-                    "toggle.getAttribute('aria-label') === 'Soundtrack Off' && " +
-                    "window.localStorage.getItem('safenet-soundtrack-muted') === 'true' && " +
-                    "audio.paused && audio.muted);" +
-            "})()"
-        );
 
         UiObject2 soundtrackOff = device.wait(
             Until.findObject(By.desc("Soundtrack Off")),

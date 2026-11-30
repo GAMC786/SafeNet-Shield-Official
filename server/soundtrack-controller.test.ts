@@ -80,9 +80,7 @@ function createHarness(initiallyMuted = false) {
   const documentListeners = new Map<string, EventHandler[]>();
   const audio = new MockAudioElement();
 
-  if (initiallyMuted) {
-    storage.set("safenet-soundtrack-muted", "true");
-  }
+  storage.set("safenet-soundtrack-muted", String(initiallyMuted));
 
   class TestDate extends Date {
     static now() {
@@ -171,8 +169,23 @@ function createHarness(initiallyMuted = false) {
   };
 }
 
+function enableSoundtrack(harness: ReturnType<typeof createHarness>) {
+  harness.storage.set("safenet-soundtrack-muted", "false");
+  harness.window.dispatchEvent({ type: "safenet-soundtrack-change" });
+}
+
+test("starts muted and resets a previously enabled preference on startup", () => {
+  const harness = createHarness();
+
+  assert.equal(harness.storage.get("safenet-soundtrack-muted"), "true");
+  assert.equal(harness.audio.muted, true);
+  assert.equal(harness.audio.paused, true);
+  assert.equal(harness.audio.playCalls, 0);
+});
+
 test("restarts playback after an unexpected pause while enabled", () => {
   const harness = createHarness();
+  enableSoundtrack(harness);
   assert.equal(harness.audio.loop, true);
   assert.equal(harness.audio.playCalls, 1);
 
@@ -186,6 +199,7 @@ test("restarts playback after an unexpected pause while enabled", () => {
 
 test("reloads the soundtrack source after a media error", () => {
   const harness = createHarness();
+  enableSoundtrack(harness);
   harness.audio.error = { code: 2 };
   harness.audio.dispatch("error");
 
@@ -198,6 +212,7 @@ test("reloads the soundtrack source after a media error", () => {
 
 test("retries playback when the audio clock stops advancing", () => {
   const harness = createHarness();
+  enableSoundtrack(harness);
   harness.advanceTime(30001);
   harness.runWatchdogs();
 
@@ -221,11 +236,12 @@ test("keeps the soundtrack stopped when disabled", () => {
   harness.audio.dispatch("error");
   harness.runWatchdogs();
   assert.equal(harness.pendingTimeouts(), 0);
-  assert.equal(harness.audio.playCalls, 1);
+  assert.equal(harness.audio.playCalls, 0);
 });
 
 test("uses the same controller for native pause and resume", () => {
   const harness = createHarness();
+  enableSoundtrack(harness);
   const controller = harness.window.__safeNetSoundtrack as {
     suspend: () => void;
     resume: () => void;

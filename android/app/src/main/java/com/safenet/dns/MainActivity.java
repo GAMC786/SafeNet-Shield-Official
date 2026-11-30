@@ -63,9 +63,8 @@ public class MainActivity extends BridgeActivity {
         WebSettings webSettings = webView.getSettings();
         webSettings.setJavaScriptEnabled(true);
         webSettings.setDomStorageEnabled(true);
-        // Allow the SafeNet soundtrack to begin after the startup loader.
-        // Browser builds still respect autoplay policy and expose a
-        // tap-to-enable fallback in the soundtrack control.
+        // Allow playback after the user enables the soundtrack in the Dashboard.
+        // Startup remains muted by the web soundtrack controller.
         webSettings.setMediaPlaybackRequiresUserGesture(false);
         installNativeFallback(webView);
         installAppLock(webView);

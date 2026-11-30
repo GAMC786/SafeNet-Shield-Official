@@ -36,8 +36,7 @@
     <audio
       id="safenet-soundtrack-audio"
       loop
-      autoplay
-      preload="auto"
+      preload="none"
       playsinline
       aria-hidden="true"
       src="https://v3.2advanced.com/V3ExpansionsReboot/assets/mainsoundtrack-qNDg_tQY.wav"
@@ -49,7 +48,9 @@
         if (!(audio instanceof HTMLAudioElement)) return;
 
         const mutedKey = "safenet-soundtrack-muted";
-        window.localStorage.setItem(mutedKey, "false");
+        // Always begin each app launch muted; users can enable the soundtrack
+        // from the Dashboard for the current session.
+        window.localStorage.setItem(mutedKey, "true");
         const soundtrackByTheme = {
           dark: "https://v3.2advanced.com/V3ExpansionsReboot/assets/mainsoundtrack-qNDg_tQY.wav",
           light: "/audio/wonderland-light-mode.wav",
@@ -59,7 +60,7 @@
         const stallTimeoutMs = 30000;
         audio.volume = 0.55;
         audio.loop = true;
-        audio.muted = false;
+        audio.muted = true;
 
         let suspended = false;
         let retryTimer = null;
@@ -162,9 +163,11 @@
             // Some remote-media states temporarily reject seeks.
           }
           audio.src = nextTrack;
-          audio.load();
           retryDelayMs = retryBaseMs;
-          if (canPlay()) startAudio();
+          if (canPlay()) {
+            audio.load();
+            startAudio();
+          }
         };
 
         const stopAudio = () => {

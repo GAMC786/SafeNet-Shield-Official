@@ -101,7 +101,7 @@ export default function Dashboard() {
               <Music className="h-4 w-4 shrink-0 text-primary" />
               <div className="min-w-0">
                 <p className="text-sm font-medium text-foreground">Soundtrack</p>
-                <p className="text-xs text-muted-foreground">Keep SafeNet soundtrack enabled</p>
+                <p className="text-xs text-muted-foreground">Starts off; turn it on whenever you like</p>
               </div>
             </div>
             <Switch

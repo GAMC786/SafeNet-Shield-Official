@@ -360,19 +360,19 @@ test("Wonderland Light Mode page subtitles use dark gray", () => {
   assert.match(css, /\.light \.safenet-page-subtitle\s*\{\s*color: #4b5563 !important;\s*opacity: 1;/);
 });
 
-test("the soundtrack is configured as a persistent loop with an ended fallback", () => {
+test("the soundtrack is configured as a deferred persistent loop", () => {
   assert.match(indexHtml, /id="safenet-soundtrack-audio"/);
   assert.match(indexHtml, /\bloop\b/);
-  assert.match(indexHtml, /preload="auto"/);
+  assert.match(indexHtml, /preload="none"/);
   assert.doesNotMatch(indexHtml, /syncSoundtrack/);
 });
 
-test("the soundtrack loops through startup and has no visible control", () => {
-  assert.match(indexHtml, /autoplay/);
+test("the soundtrack starts off and can be enabled from the Dashboard", () => {
+  assert.doesNotMatch(indexHtml, /\bautoplay\b/);
   assert.match(indexHtml, /addEventListener\("ended"/);
   assert.match(indexHtml, /playback && typeof playback\.catch === "function"/);
-  assert.match(indexHtml, /window\.localStorage\.setItem\(mutedKey,\s*"false"\)/);
-  assert.match(indexHtml, /audio\.muted = false/);
+  assert.match(indexHtml, /window\.localStorage\.setItem\(mutedKey,\s*"true"\)/);
+  assert.match(indexHtml, /audio\.muted = true/);
   assert.match(indexHtml, /const preferenceEnabled = \(\) =>\s*window\.localStorage\.getItem\(mutedKey\) !== "true"/);
   assert.match(indexHtml, /addEventListener\("pagehide", stopAudio\)/);
   assert.match(indexHtml, /addEventListener\("visibilitychange"/);
@@ -401,8 +401,8 @@ test("Android proves the Dashboard soundtrack toggle survives pause and resume",
     /soundtrackToggleSurvivesAndroidPauseAndResume/,
   );
   assert.match(androidInstrumentationSource, /data-testid=.*switch-soundtrack/);
-  assert.match(androidInstrumentationSource, /By\.desc\("Soundtrack On"\)/);
   assert.match(androidInstrumentationSource, /By\.desc\("Soundtrack Off"\)/);
+  assert.match(androidInstrumentationSource, /getAttribute\('aria-label'\) === 'Soundtrack On'/);
   assert.match(androidInstrumentationSource, /safenet-soundtrack-muted/);
   assert.match(androidInstrumentationSource, /audio\.pause\(\)/);
   assert.match(androidInstrumentationSource, /audio\.currentTime <= 0\.05/);
