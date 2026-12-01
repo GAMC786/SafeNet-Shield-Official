@@ -3,6 +3,37 @@
   "retention_runs": 24,
   "runs": [
     {
+      "run_id": "46767776895",
+      "run_attempt": 1,
+      "event": "schedule",
+      "recorded_at": "2026-12-01T23:15:23Z",
+      "ref": "main",
+      "commit": "235f7e847cc64b3a0eaa4f0524fbb21054ea6b1f",
+      "results": [
+        {
+          "platform": "Windows",
+          "architecture": "x64",
+          "runner": "windows-latest",
+          "stage": "workflow lint setup",
+          "outcome": "failure"
+        },
+        {
+          "platform": "macOS",
+          "architecture": "arm64",
+          "runner": "macos-14",
+          "stage": "matrix outcome unavailable",
+          "outcome": "failure"
+        },
+        {
+          "platform": "macOS",
+          "architecture": "x64",
+          "runner": "macos-15-intel",
+          "stage": "completed",
+          "outcome": "success"
+        }
+      ]
+    },
+    {
       "run_id": "41302250473",
       "run_attempt": 1,
       "event": "schedule",
