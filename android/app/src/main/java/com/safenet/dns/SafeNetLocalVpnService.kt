@@ -182,15 +182,15 @@ class SafeNetLocalVpnService : VpnService() {
         override fun handleTCP(srcIp: String, srcPort: Long, dstIp: String, dstPort: Long, conn: TCPConn) {
             pool.execute {
                 try {
-                    if (dstPort.toInt() == 53) {
-                        relayTcpDns(conn, srcIp, dstIp)
-                        return@execute
-                    }
                     if (FirewallConfigStore.load(this@SafeNetLocalVpnService)
                             .evaluateNetworkAccessRule(srcIp, dstIp, "tcp", dstPort.toInt()) ==
                         DnsFirewall.Decision.BLOCK
                     ) {
                         runCatching { conn.close() }
+                        return@execute
+                    }
+                    if (dstPort.toInt() == 53) {
+                        relayTcpDns(conn, srcIp, dstIp)
                         return@execute
                     }
                     val upstream = newForwardingTcpSocket().also {
@@ -203,18 +203,18 @@ class SafeNetLocalVpnService : VpnService() {
 
         override fun handleUDP(srcIp: String, srcPort: Long, dstIp: String, dstPort: Long, conn: UDPConn) {
             pool.execute {
+                if (FirewallConfigStore.load(this@SafeNetLocalVpnService)
+                        .evaluateNetworkAccessRule(srcIp, dstIp, "udp", dstPort.toInt()) ==
+                    DnsFirewall.Decision.BLOCK
+                ) {
+                    runCatching { conn.close() }
+                    return@execute
+                }
                 if (dstPort.toInt() == 53) {
                     try {
                         while (!stopped.get()) conn.send(resolveDns(conn.receive(), srcIp, dstIp))
                     } catch (_: Exception) { runCatching { conn.close() } }
                 } else {
-                    if (FirewallConfigStore.load(this@SafeNetLocalVpnService)
-                            .evaluateNetworkAccessRule(srcIp, dstIp, "udp", dstPort.toInt()) ==
-                        DnsFirewall.Decision.BLOCK
-                    ) {
-                        runCatching { conn.close() }
-                        return@execute
-                    }
                     val socket = newForwardingUdpSocket()
                     try {
                         socket.connect(InetAddress.getByName(dstIp), dstPort.toInt())

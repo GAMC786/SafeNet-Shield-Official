@@ -25,6 +25,12 @@ import { Textarea } from "@/components/ui/textarea";
 import { usePersistentState } from "@/hooks/use-persistent-state";
 import { Link } from "wouter";
 import { useDnsServers } from "@/hooks/use-dns";
+import {
+  describeFirewallService,
+  formatFirewallPortRule,
+  parseFirewallPortRule,
+  type FirewallPortProtocol,
+} from "@/lib/firewall-port-rules";
 import { DnsProviderBlocklists } from "@/components/DnsProviderBlocklists";
 import { useLocalVpn } from "@/hooks/use-local-vpn";
 
@@ -104,6 +110,9 @@ export default function Firewall() {
     service: "dns",
     action: "deny" as const,
   });
+  const [portProtocol, setPortProtocol] = useState<FirewallPortProtocol>("both");
+  const [firstPort, setFirstPort] = useState("1");
+  const [lastPort, setLastPort] = useState("1");
   const [familyDnsPresetOverrides, setFamilyDnsPresetOverrides] =
     usePersistentState<Record<string, FamilyDnsPresetOverride>>("safenet-family-dns-preset-overrides", {});
   const [editingFamilyDnsPreset, setEditingFamilyDnsPreset] = useState<DnsProviderAccessRule | null>(null);
@@ -212,6 +221,9 @@ export default function Firewall() {
 
   const resetRuleForm = () => {
     clearNewRule();
+    setPortProtocol("both");
+    setFirstPort("1");
+    setLastPort("1");
     clearEditingRuleId();
     setEditingRule(null);
   };
@@ -222,6 +234,10 @@ export default function Firewall() {
   };
 
   const openEditRuleDialog = (rule: FirewallRule) => {
+    const portRule = parseFirewallPortRule(rule.service);
+    setPortProtocol(portRule?.protocol ?? "both");
+    setFirstPort(String(portRule?.firstPort ?? 1));
+    setLastPort(String(portRule?.lastPort ?? 1));
     setEditingRule(rule);
     setEditingRuleId(rule.id);
     setNewRule({
@@ -230,7 +246,7 @@ export default function Firewall() {
       sourceAddress: rule.sourceAddress || "Any",
       destinationInterface: rule.destinationInterface,
       destinationAddress: rule.destinationAddress || "Any",
-      service: rule.service,
+      service: portRule ? "custom_port" : rule.service,
       action: rule.action,
     });
     setIsRuleDialogOpen(true);
@@ -241,6 +257,24 @@ export default function Firewall() {
       toast({ title: "Firewall rule name required", description: "Enter a name before saving the rule.", variant: "destructive" });
       return;
     }
+    let service = newRule.service;
+    if (service === "custom_port") {
+      const first = Number(firstPort);
+      const last = Number(lastPort);
+      if (
+        !Number.isInteger(first) || !Number.isInteger(last) ||
+        first < 1 || first > 65535 || last < first || last > 65535
+      ) {
+        toast({
+          title: "Port range is invalid",
+          description: "Enter ports from 1 to 65535, with the ending port at or after the starting port.",
+          variant: "destructive",
+        });
+        return;
+      }
+      service = formatFirewallPortRule({ protocol: portProtocol, firstPort: first, lastPort: last });
+    }
+    const ruleToSave = { ...newRule, service };
     const onSuccess = () => {
       setIsRuleDialogOpen(false);
       resetRuleForm();
@@ -252,10 +286,10 @@ export default function Firewall() {
       });
     };
     if (editingRule) {
-      updateRule.mutate({ id: editingRule.id, data: newRule }, { onSuccess });
+      updateRule.mutate({ id: editingRule.id, data: ruleToSave }, { onSuccess });
       return;
     }
-    createRule.mutate(newRule, {
+    createRule.mutate(ruleToSave, {
       onSuccess,
     });
   };
@@ -742,6 +776,7 @@ export default function Firewall() {
                           <SelectItem value="http">HTTP</SelectItem>
                           <SelectItem value="https">HTTPS</SelectItem>
                           <SelectItem value="all">All</SelectItem>
+                          <SelectItem value="custom_port">Custom port or range</SelectItem>
                         </SelectContent>
                       </Select>
                     </div>
@@ -759,6 +794,37 @@ export default function Firewall() {
                       </Select>
                     </div>
                   </div>
+
+                  {newRule.service === "custom_port" && (
+                    <div className="grid grid-cols-1 gap-4 rounded-lg border border-primary/20 bg-primary/5 p-3 sm:grid-cols-3">
+                      <div className="space-y-2">
+                        <Label>Protocol</Label>
+                        <Select value={portProtocol} onValueChange={(value: FirewallPortProtocol) => setPortProtocol(value)}>
+                          <SelectTrigger className="bg-background border-border">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent className="bg-popover border-border">
+                            <SelectItem value="both">TCP + UDP</SelectItem>
+                            <SelectItem value="tcp">TCP</SelectItem>
+                            <SelectItem value="udp">UDP</SelectItem>
+                          </SelectContent>
+                        </Select>
+                      </div>
+                      <div className="space-y-2">
+                        <Label htmlFor="firewall-first-port">First port</Label>
+                        <Input id="firewall-first-port" type="number" min={1} max={65535} value={firstPort}
+                          onChange={(event) => setFirstPort(event.target.value)} />
+                      </div>
+                      <div className="space-y-2">
+                        <Label htmlFor="firewall-last-port">Last port</Label>
+                        <Input id="firewall-last-port" type="number" min={1} max={65535} value={lastPort}
+                          onChange={(event) => setLastPort(event.target.value)} />
+                      </div>
+                      <p className="text-xs text-muted-foreground sm:col-span-3">
+                        Use the same number in both fields for one port, or enter an inclusive range. Ports must be 1–65535.
+                      </p>
+                    </div>
+                  )}
 
                   <Button onClick={handleSaveRule} className="w-full bg-primary hover:bg-primary/90" disabled={createRule.isPending || updateRule.isPending || !newRule.name.trim()}>
                     {createRule.isPending || updateRule.isPending ? "Saving..." : editingRule ? "Save Changes" : "Create Rule"}
@@ -793,7 +859,7 @@ export default function Firewall() {
                         </div>
                         <div className="flex flex-col">
                           <span className="text-muted-foreground">Service</span>
-                          <span className="text-foreground uppercase">{rule.service}</span>
+                          <span className="text-foreground">{describeFirewallService(rule.service)}</span>
                         </div>
                 <div className="flex flex-col">
                   <span className="text-muted-foreground">Addresses</span>

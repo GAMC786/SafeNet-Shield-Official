@@ -9,6 +9,8 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import org.json.JSONArray;
 import org.json.JSONException;
@@ -42,6 +44,8 @@ public final class DnsFirewall {
     private static final String ALL = "all";
     private static final String VIRTUAL_DNS_V4 = "10.111.0.1";
     private static final String VIRTUAL_DNS_V6 = "fd00:6e76:6376::1";
+    private static final Pattern PORT_SERVICE_PATTERN =
+        Pattern.compile("^port:(tcp|udp|both):([1-9][0-9]{0,4})-([1-9][0-9]{0,4})$");
 
     private final boolean enabled;
     private final boolean preventDnsOverrides;
@@ -538,7 +542,8 @@ public final class DnsFirewall {
             if (!enabled) return false;
             boolean serviceMatches = service.equals(ALL)
                 || (service.equals("http") && protocol.equals("tcp") && port == 80)
-                || (service.equals("https") && port == 443);
+                || (service.equals("https") && port == 443)
+                || matchesPortService(protocol, port);
             if (!serviceMatches) return false;
             boolean sourceInterfaceMatches = sourceInterface.equals(ANY) || sourceInterface.equals("lan");
             boolean destinationInterfaceMatches =
@@ -547,6 +552,20 @@ public final class DnsFirewall {
                 destinationInterfaceMatches &&
                 addressMatches(sourceAddress, source) &&
                 addressMatches(destinationAddress, destination);
+        }
+
+        private boolean matchesPortService(String protocol, int port) {
+            Matcher matcher = PORT_SERVICE_PATTERN.matcher(service);
+            if (!matcher.matches()) return false;
+            try {
+                int firstPort = Integer.parseInt(matcher.group(2));
+                int lastPort = Integer.parseInt(matcher.group(3));
+                String selectedProtocol = matcher.group(1);
+                boolean protocolMatches = selectedProtocol.equals("both") || selectedProtocol.equals(protocol);
+                return protocolMatches && firstPort <= lastPort && port >= firstPort && port <= lastPort;
+            } catch (NumberFormatException ignored) {
+                return false;
+            }
         }
     }
 }

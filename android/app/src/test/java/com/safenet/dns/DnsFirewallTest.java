@@ -113,6 +113,44 @@ public class DnsFirewallTest {
     }
 
     @Test
+    public void customPortRulesFilterAnyInclusivePortRangeByProtocol() throws Exception {
+        DnsFirewall firewall = DnsFirewall.fromJson(
+            "{\"settings\":" + SETTINGS + ",\"rules\":["
+                + "{\"id\":1,\"sourceInterface\":\"lan\",\"sourceAddress\":\"Any\","
+                + "\"destinationInterface\":\"wan\",\"destinationAddress\":\"Any\","
+                + "\"service\":\"port:tcp:8000-8100\",\"action\":\"deny\",\"isEnabled\":true,\"priority\":30},"
+                + "{\"id\":2,\"sourceInterface\":\"lan\",\"sourceAddress\":\"Any\","
+                + "\"destinationInterface\":\"wan\",\"destinationAddress\":\"Any\","
+                + "\"service\":\"port:both:53-53\",\"action\":\"deny\",\"isEnabled\":true,\"priority\":20},"
+                + "{\"id\":3,\"sourceInterface\":\"lan\",\"sourceAddress\":\"Any\","
+                + "\"destinationInterface\":\"wan\",\"destinationAddress\":\"Any\","
+                + "\"service\":\"all\",\"action\":\"allow\",\"isEnabled\":true,\"priority\":10}"
+                + "],\"blocklists\":[]}"
+        );
+
+        assertEquals(
+            DnsFirewall.Decision.BLOCK,
+            firewall.evaluateNetworkAccessRule("10.111.0.2", "198.51.100.8", "tcp", 8042)
+        );
+        assertEquals(
+            DnsFirewall.Decision.ALLOW,
+            firewall.evaluateNetworkAccessRule("10.111.0.2", "198.51.100.8", "tcp", 8101)
+        );
+        assertEquals(
+            DnsFirewall.Decision.ALLOW,
+            firewall.evaluateNetworkAccessRule("10.111.0.2", "198.51.100.8", "udp", 8042)
+        );
+        assertEquals(
+            DnsFirewall.Decision.BLOCK,
+            firewall.evaluateNetworkAccessRule("10.111.0.2", "198.51.100.8", "tcp", 53)
+        );
+        assertEquals(
+            DnsFirewall.Decision.BLOCK,
+            firewall.evaluateNetworkAccessRule("10.111.0.2", "198.51.100.8", "udp", 53)
+        );
+    }
+
+    @Test
     public void legacyEncryptedDnsPortSettingDoesNotBlockAppTraffic() throws Exception {
         DnsFirewall firewall = DnsFirewall.fromJson(
             "{\"settings\":{\"firewallEnabled\":true,\"preventDnsOverrides\":true,"
