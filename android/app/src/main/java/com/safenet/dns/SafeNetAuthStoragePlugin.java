@@ -1,6 +1,7 @@
 package com.safenet.dns;
 
 import android.content.SharedPreferences;
+import android.content.Context;
 
 import androidx.security.crypto.EncryptedSharedPreferences;
 import androidx.security.crypto.MasterKey;
@@ -22,6 +23,10 @@ public class SafeNetAuthStoragePlugin extends Plugin {
         "safenet_session_token"
     ));
 
+    private interface SecurePreferenceOperation<T> {
+        T run(SharedPreferences preferences) throws Exception;
+    }
+
     private SharedPreferences getSecurePreferences() throws Exception {
         MasterKey masterKey = new MasterKey.Builder(getContext())
             .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
@@ -33,6 +38,24 @@ public class SafeNetAuthStoragePlugin extends Plugin {
             EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
             EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
         );
+    }
+
+    private <T> T withRecoverablePreferences(SecurePreferenceOperation<T> operation) throws Exception {
+        try {
+            return operation.run(getSecurePreferences());
+        } catch (Exception firstError) {
+            // Android can restore the encrypted preference file without its device-bound
+            // Keystore key. Clear only SafeNet's session-token file, then initialize it again.
+            boolean cleared = getContext()
+                .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .edit()
+                .clear()
+                .commit();
+            if (!cleared) {
+                throw new IllegalStateException("Could not reset secure authentication storage.", firstError);
+            }
+            return operation.run(getSecurePreferences());
+        }
     }
 
     private String validateKey(PluginCall call) {
@@ -50,7 +73,7 @@ public class SafeNetAuthStoragePlugin extends Plugin {
         if (key == null) return;
         try {
             JSObject result = new JSObject();
-            result.put("value", getSecurePreferences().getString(key, null));
+            result.put("value", withRecoverablePreferences(preferences -> preferences.getString(key, null)));
             call.resolve(result);
         } catch (Exception error) {
             call.reject("Secure authentication storage is unavailable.", error);
@@ -67,7 +90,12 @@ public class SafeNetAuthStoragePlugin extends Plugin {
             return;
         }
         try {
-            getSecurePreferences().edit().putString(key, value).apply();
+            withRecoverablePreferences(preferences -> {
+                if (!preferences.edit().putString(key, value).commit()) {
+                    throw new IllegalStateException("Could not save the authentication session.");
+                }
+                return null;
+            });
             call.resolve();
         } catch (Exception error) {
             call.reject("Secure authentication storage is unavailable.", error);
@@ -79,7 +107,12 @@ public class SafeNetAuthStoragePlugin extends Plugin {
         String key = validateKey(call);
         if (key == null) return;
         try {
-            getSecurePreferences().edit().remove(key).apply();
+            withRecoverablePreferences(preferences -> {
+                if (!preferences.edit().remove(key).commit()) {
+                    throw new IllegalStateException("Could not remove the authentication session.");
+                }
+                return null;
+            });
             call.resolve();
         } catch (Exception error) {
             call.reject("Secure authentication storage is unavailable.", error);
