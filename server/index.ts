@@ -68,7 +68,7 @@ app.use((req, res, next) => {
               username: bodyJson.username ? "[configured]" : null,
               credential: bodyJson.credential ? "[configured]" : null,
             };
-    } else if (/^\/api\/(auth|safenet\/auth|mobile-auth)(\/|$)/.test(path)) {
+    } else if (/^\/api\/(auth|safenet\/auth|mobile-auth|google-auth|app-lock\/recovery)(\/|$)/.test(path)) {
       capturedJsonResponse = { result: "redacted" };
     } else {
       capturedJsonResponse = bodyJson;

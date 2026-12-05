@@ -9,18 +9,25 @@ export type VerifiedGoogleIdentity = {
 
 let client: OAuth2Client | undefined;
 
-function googleClientIds() {
-  return (process.env.GOOGLE_CLIENT_IDS ?? process.env.GOOGLE_CLIENT_ID ?? "")
-    .split(",")
-    .map((value) => value.trim())
-    .filter(Boolean);
+export function getConfiguredGoogleClientIds(env: NodeJS.ProcessEnv = process.env) {
+  return Array.from(new Set(
+    [
+      env.GOOGLE_CLIENT_IDS,
+      env.GOOGLE_WEB_CLIENT_ID,
+      env.GOOGLE_CLIENT_ID,
+      env.VITE_GOOGLE_CLIENT_ID,
+    ]
+      .flatMap((value) => (value ?? "").split(","))
+      .map((value) => value.trim())
+      .filter(Boolean),
+  ));
 }
 
 export async function verifyGoogleIdentityToken(
   idToken: string,
 ): Promise<VerifiedGoogleIdentity | null> {
   if (!idToken || idToken.length > 16_384) return null;
-  const audiences = googleClientIds();
+  const audiences = getConfiguredGoogleClientIds();
   if (!audiences.length) {
     throw new Error("Google sign-in is not configured on this server.");
   }

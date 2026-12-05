@@ -824,6 +824,8 @@ test("Google sign-in creates SafeNet-owned sessions for web and native clients",
   assert.match(serverIndexSource, /safeNetSessionMiddleware/);
   assert.match(googleNativeSource, /GetGoogleIdOption/);
   assert.match(nativeAuthStorageSource, /EncryptedSharedPreferences/);
+  assert.match(serverIndexSource, /google-auth\|app-lock\\\/recovery/);
+  assert.match(serverIndexSource, /capturedJsonResponse = \{ result: "redacted" \}/);
   assert.doesNotMatch(appSource, /Auth0|betterAuthClient|\/api\/mobile-auth/i);
   assert.doesNotMatch(serverAuthSource, /Auth0|Better Auth|betterAuth/i);
   assert.doesNotMatch(safeNetAuthSource, /supabase|clerk/i);
