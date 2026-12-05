@@ -32,7 +32,13 @@ function respondError(error: unknown, res: Response) {
           : error.status === 404
             ? "The provider could not find this server or profile ID. Use the API's server/profile ID, not a DoT hostname or device setup ID."
             : "The provider rejected the API key, profile, or DNS server ID. Check that both values belong to the same provider account."
-      : "The DNS provider is temporarily unavailable.";
+      : error.status === 429
+        ? "The DNS provider is rate limiting requests. Wait briefly, then try again."
+        : error.status !== null && error.status >= 500
+          ? `The DNS provider is temporarily unavailable (HTTP ${error.status}). Try again shortly.`
+          : error.status === null
+            ? "SafeNet could not reach the DNS provider. Check your connection and try again."
+            : `The DNS provider returned HTTP ${error.status}. Check the account access and try again.`;
     return res.status(error.rejected ? 400 : 502).json({
       message,
     });

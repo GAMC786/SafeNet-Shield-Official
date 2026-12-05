@@ -36,6 +36,40 @@ test("AdGuard server lookup returns API server IDs from the authenticated accoun
   }
 });
 
+test("AdGuard server lookup retries once after a transient provider failure", async () => {
+  const originalFetch = globalThis.fetch;
+  let requests = 0;
+  globalThis.fetch = (async () => {
+    requests += 1;
+    if (requests === 1) return Response.json({ message: "temporarily unavailable" }, { status: 503 });
+    return Response.json([{ id: "server-1", name: "Home" }]);
+  }) as typeof fetch;
+  try {
+    assert.deepEqual(await listAdGuardDnsServers("api-token"), [{ id: "server-1", name: "Home" }]);
+    assert.equal(requests, 2);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("AdGuard server lookup does not retry rate limits or rejected credentials", async () => {
+  const originalFetch = globalThis.fetch;
+  let requests = 0;
+  globalThis.fetch = (async () => {
+    requests += 1;
+    return new Response("rate limited", { status: 429 });
+  }) as typeof fetch;
+  try {
+    await assert.rejects(
+      listAdGuardDnsServers("api-token"),
+      (error: unknown) => error instanceof FamilyDnsApiError && error.status === 429,
+    );
+    assert.equal(requests, 1);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
 test("CleanBrowsing category toggles use provider categories and refresh the active set", async () => {
   const originalFetch = globalThis.fetch;
   let blocked = ["category_adult"];

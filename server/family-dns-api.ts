@@ -40,7 +40,17 @@ export class FamilyDnsApiError extends Error {
 }
 
 export async function listAdGuardDnsServers(token: string): Promise<AdGuardDnsServer[]> {
-  const servers = await adGuardRequest<Array<{ id?: string; name?: string }>>(token, "/oapi/v1/dns_servers");
+  let servers: Array<{ id?: string; name?: string }>;
+  try {
+    servers = await adGuardRequest<Array<{ id?: string; name?: string }>>(token, "/oapi/v1/dns_servers");
+  } catch (error) {
+    const transient = error instanceof FamilyDnsApiError &&
+      !error.rejected &&
+      (error.status === null || error.status >= 500);
+    if (!transient) throw error;
+    await new Promise((resolve) => setTimeout(resolve, 250));
+    servers = await adGuardRequest<Array<{ id?: string; name?: string }>>(token, "/oapi/v1/dns_servers");
+  }
   if (!Array.isArray(servers)) throw new FamilyDnsApiError(false);
   return servers
     .filter((server) => typeof server.id === "string" && typeof server.name === "string")
@@ -65,7 +75,7 @@ async function adGuardRequest<T>(token: string, path: string, init?: RequestInit
   }
   if (!response.ok) throw new FamilyDnsApiError([400, 401, 403, 404].includes(response.status), response.status);
   if (response.status === 204) return undefined as T;
-  try { return await response.json() as T; } catch { throw new FamilyDnsApiError(false); }
+  try { return await response.json() as T; } catch { throw new FamilyDnsApiError(false, response.status); }
 }
 
 function cleanBrowsingUrl(token: string, action: string, profileId: string, params: Record<string, string> = {}) {
