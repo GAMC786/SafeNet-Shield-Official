@@ -64,6 +64,14 @@ public class SafeNetInternetShareInstrumentationTest {
             true
         );
         assertTrue("Internet Share start failed: " + started, started.optBoolean("ok"));
+        JSONObject accepted = requireValue(started);
+        assertTrue(
+            "Internet Share start returned before reporting a pending, running, or failed state: " +
+                accepted,
+            accepted.optBoolean("running") ||
+                accepted.optBoolean("starting") ||
+                !accepted.optString("lastError", "").trim().isEmpty()
+        );
 
         JSONObject settled = waitForStarted();
         JSONObject value = requireValue(settled);
@@ -99,6 +107,22 @@ public class SafeNetInternetShareInstrumentationTest {
         } finally {
             context.stopService(new Intent(context, TetherShareService.class));
         }
+    }
+
+    @Test
+    public void stoppingInternetShareClearsAnOldWarning() throws Exception {
+        TetherShareManager manager = TetherShareManager.get(context);
+        manager.fail("Old Internet Share warning.");
+
+        JSONObject stopped = call(
+            "window.Capacitor.Plugins.SafeNetVpn.stopTetherShare()"
+        );
+        assertTrue("Internet Share stop failed: " + stopped, stopped.optBoolean("ok"));
+        JSONObject value = requireValue(stopped);
+        assertTrue(
+            "A previous Internet Share warning remained after a successful stop: " + value,
+            value.optString("lastError", "").isEmpty()
+        );
     }
 
     @Test

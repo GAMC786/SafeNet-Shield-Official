@@ -431,7 +431,9 @@ public class SafeNetVpnPlugin extends Plugin {
 
     @PluginMethod
     public void stopTetherShare(PluginCall call) {
-        TetherShareManager.get(getContext()).stop();
+        TetherShareManager manager = TetherShareManager.get(getContext());
+        manager.stop();
+        manager.clearLastError();
         getContext().stopService(new Intent(getContext(), TetherShareService.class).setAction(TetherShareService.ACTION_STOP));
         call.resolve(tetherStatus());
     }
@@ -469,13 +471,24 @@ public class SafeNetVpnPlugin extends Plugin {
     }
 
     private void startTetherService(String mode) {
+        TetherShareManager manager = TetherShareManager.get(getContext());
+        int startGeneration = manager.prepareServiceStart(mode);
+        if (startGeneration == 0) {
+            return;
+        }
         Intent serviceIntent = new Intent(getContext(), TetherShareService.class)
             .setAction(TetherShareService.ACTION_START)
-            .putExtra(TetherShareManager.EXTRA_MODE, mode);
-        if (Build.VERSION.SDK_INT >= 26) {
-            getContext().startForegroundService(serviceIntent);
-        } else {
-            getContext().startService(serviceIntent);
+            .putExtra(TetherShareManager.EXTRA_MODE, mode)
+            .putExtra(TetherShareManager.EXTRA_START_GENERATION, startGeneration);
+        try {
+            if (Build.VERSION.SDK_INT >= 26) {
+                getContext().startForegroundService(serviceIntent);
+            } else {
+                getContext().startService(serviceIntent);
+            }
+        } catch (RuntimeException error) {
+            manager.fail("Android could not start Internet Share.");
+            throw error;
         }
     }
 

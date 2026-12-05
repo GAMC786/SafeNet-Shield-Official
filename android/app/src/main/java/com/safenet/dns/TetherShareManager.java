@@ -31,6 +31,7 @@ final class TetherShareManager {
     static final int SOCKS_PROXY_PORT = TetherShareProxy.SOCKS_PORT;
     static final String PROXY_HOST = TetherShareProxy.PROXY_HOST;
     static final String EXTRA_MODE = "safenet_tether_mode";
+    static final String EXTRA_START_GENERATION = "safenet_tether_start_generation";
     static final String MODE_WIFI_DIRECT = "wifi_direct";
     static final String MODE_LOCAL_NETWORK = "local_network";
 
@@ -131,39 +132,61 @@ final class TetherShareManager {
     private volatile boolean groupOwner;
     private volatile String lastError;
     private volatile List<DeviceSnapshot> devices = Collections.emptyList();
+    private int pendingServiceStartGeneration;
 
     private TetherShareManager(Context context) {
         this.context = context;
         this.proxy = new TetherShareProxy(context, message -> lastError = message);
     }
 
-    synchronized void start() {
-        start(MODE_WIFI_DIRECT);
-    }
-
-    synchronized void start(String requestedMode) {
+    synchronized int prepareServiceStart(String requestedMode) {
         if (running || starting) {
-            return;
+            return 0;
         }
-        final int generation = ++lifecycleGeneration;
+        int generation = ++lifecycleGeneration;
         clearConnectionState();
         lastError = null;
         mode = MODE_LOCAL_NETWORK.equals(requestedMode) ? MODE_LOCAL_NETWORK : MODE_WIFI_DIRECT;
         starting = true;
+        pendingServiceStartGeneration = generation;
+        return generation;
+    }
+
+    synchronized boolean start(String requestedMode, int requestedGeneration) {
+        final int generation;
+        if (requestedGeneration > 0) {
+            if (requestedGeneration != lifecycleGeneration
+                    || requestedGeneration != pendingServiceStartGeneration
+                    || !starting) {
+                return false;
+            }
+            pendingServiceStartGeneration = 0;
+            generation = requestedGeneration;
+        } else {
+            if (running || starting) {
+                return false;
+            }
+            generation = ++lifecycleGeneration;
+            clearConnectionState();
+            lastError = null;
+            mode = MODE_LOCAL_NETWORK.equals(requestedMode) ? MODE_LOCAL_NETWORK : MODE_WIFI_DIRECT;
+            starting = true;
+        }
+
         try {
             if (MODE_LOCAL_NETWORK.equals(mode)) {
                 startLocalNetworkShare(generation);
-                return;
+                return true;
             }
             wifiP2pManager = (WifiP2pManager) context.getSystemService(Context.WIFI_P2P_SERVICE);
             if (wifiP2pManager == null) {
                 fail("Wi-Fi Direct is not available on this device.");
-                return;
+                return true;
             }
             wifiChannel = wifiP2pManager.initialize(context, context.getMainLooper(), null);
             if (wifiChannel == null) {
                 fail("Android could not initialize Wi-Fi Direct.");
-                return;
+                return true;
             }
             prepareGroup(generation, 0);
         } catch (SecurityException error) {
@@ -171,16 +194,22 @@ final class TetherShareManager {
         } catch (RuntimeException error) {
             fail("Android could not start the SafeNet sharing network.");
         }
+        return true;
     }
 
     synchronized void stop() {
         ++lifecycleGeneration;
+        pendingServiceStartGeneration = 0;
         starting = false;
         running = false;
         proxy.stop();
         clearConnectionState();
         cleanupWifiGroup(wifiP2pManager, wifiChannel);
         wifiChannel = null;
+    }
+
+    synchronized void clearLastError() {
+        lastError = null;
     }
 
     Snapshot snapshot() {
@@ -474,6 +503,7 @@ final class TetherShareManager {
 
     synchronized void fail(String message) {
         ++lifecycleGeneration;
+        pendingServiceStartGeneration = 0;
         starting = false;
         running = false;
         proxy.stop();

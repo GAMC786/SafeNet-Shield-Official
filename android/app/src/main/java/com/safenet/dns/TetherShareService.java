@@ -33,7 +33,16 @@ public final class TetherShareService extends Service {
             String mode = intent == null
                 ? TetherShareManager.MODE_WIFI_DIRECT
                 : intent.getStringExtra(TetherShareManager.EXTRA_MODE);
-            manager.start(mode);
+            int startGeneration = intent == null
+                ? 0
+                : intent.getIntExtra(TetherShareManager.EXTRA_START_GENERATION, 0);
+            manager.start(mode, startGeneration);
+            TetherShareManager.Snapshot snapshot = manager.snapshot();
+            if (!snapshot.running && !snapshot.starting) {
+                stopForeground(STOP_FOREGROUND_REMOVE);
+                stopSelf();
+                return START_NOT_STICKY;
+            }
         } catch (RuntimeException error) {
             manager.fail("Android could not start Internet Share.");
             try {
