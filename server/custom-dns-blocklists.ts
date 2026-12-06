@@ -4,7 +4,7 @@ import { domainToASCII } from "node:url";
 import https from "node:https";
 
 const MAX_RESPONSE_BYTES = 10 * 1024 * 1024;
-const MAX_DOMAINS = 10_000;
+const MAX_DOMAINS = 50_000;
 const MAX_REDIRECTS = 3;
 const FETCH_TIMEOUT_MS = 10_000;
 

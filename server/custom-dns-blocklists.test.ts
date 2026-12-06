@@ -25,6 +25,15 @@ test("custom blocklist parser rejects content without supported domain rules", (
   );
 });
 
+test("custom blocklist parser accepts 50,000 domains and rejects the next one", () => {
+  const domains = Array.from({ length: 50_000 }, (_, index) => `domain-${index}.example`);
+  assert.equal(parseCustomDnsBlocklist(domains.join("\n")).length, 50_000);
+  assert.throws(
+    () => parseCustomDnsBlocklist([...domains, "domain-50000.example"].join("\n")),
+    /50,000 domains/,
+  );
+});
+
 test("custom blocklist import refuses insecure URLs and IP-literal targets", async () => {
   await assert.rejects(fetchCustomDnsBlocklist("http://example.com/list.txt"), CustomDnsBlocklistError);
   await assert.rejects(fetchCustomDnsBlocklist("https://127.0.0.1/list.txt"), CustomDnsBlocklistError);
