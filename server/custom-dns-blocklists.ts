@@ -3,7 +3,7 @@ import { isIP } from "node:net";
 import { domainToASCII } from "node:url";
 import https from "node:https";
 
-const MAX_RESPONSE_BYTES = 2 * 1024 * 1024;
+const MAX_RESPONSE_BYTES = 10 * 1024 * 1024;
 const MAX_DOMAINS = 10_000;
 const MAX_REDIRECTS = 3;
 const FETCH_TIMEOUT_MS = 10_000;
@@ -88,7 +88,7 @@ function getUrlBody(url: URL, pinned: { address: string; family: number }): Prom
         const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
         bytes += buffer.length;
         if (bytes > MAX_RESPONSE_BYTES) {
-          request.destroy(new CustomDnsBlocklistError("The blocklist is larger than the 2 MB import limit."));
+          request.destroy(new CustomDnsBlocklistError("The blocklist is larger than the 10 MB import limit."));
           return;
         }
         chunks.push(buffer);
