@@ -25,7 +25,7 @@ test("top and bottom navigation menus share the same item design", () => {
 test("top navigation active indicator is centered on the front lower tab edge", () => {
   assert.match(
     source,
-    /<Link key=\{item\.path\} href=\{item\.path\} className="flex w-full min-w-0 justify-center">[\s\S]*?layoutId="activeSystemTab"[\s\S]*?className="absolute -bottom-1 inset-x-0 z-10 mx-auto h-1 w-8/,
+    /<Link[\s\S]*?href=\{item\.path\}[\s\S]*?aria-current=\{isActive \? "page" : undefined\}[\s\S]*?layoutId="activeSystemTab"[\s\S]*?className="absolute -bottom-1 inset-x-0 z-10 mx-auto h-1 w-8/,
   );
 });
 

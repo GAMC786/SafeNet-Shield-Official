@@ -99,15 +99,28 @@ function isValidResolverAddress(
 
 function CopyValue({ value, label }: { value: string; label: string }) {
   const [copied, setCopied] = useState(false);
+  const { toast } = useToast();
 
   return (
     <button
       type="button"
       className="group flex w-full items-center justify-between gap-3 rounded-lg border border-white/10 bg-black/20 px-3 py-2 text-left transition-colors hover:border-primary/40"
       onClick={async () => {
-        await navigator.clipboard?.writeText(value);
-        setCopied(true);
-        window.setTimeout(() => setCopied(false), 1400);
+        try {
+          if (!navigator.clipboard?.writeText) {
+            throw new Error("Clipboard access is unavailable.");
+          }
+          await navigator.clipboard.writeText(value);
+          setCopied(true);
+          window.setTimeout(() => setCopied(false), 1400);
+        } catch {
+          setCopied(false);
+          toast({
+            title: "Could not copy",
+            description: "Clipboard access is unavailable. Select the value and copy it manually.",
+            variant: "destructive",
+          });
+        }
       }}
       aria-label={`Copy ${label}`}
     >
@@ -116,6 +129,7 @@ function CopyValue({ value, label }: { value: string; label: string }) {
         <span className="block truncate font-mono text-sm text-white">{value}</span>
       </span>
       {copied ? <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-400" /> : <Copy className="h-4 w-4 shrink-0 text-muted-foreground group-hover:text-primary" />}
+      <span className="sr-only" aria-live="polite">{copied ? `${label} copied` : ""}</span>
     </button>
   );
 }

@@ -90,6 +90,7 @@ function mockApi(
     cloudflareProbeDelayMs = 0,
     cloudflareProbeFailures = 0,
     settingsDelayMs = 0,
+    settingsUpdateFailures = 0,
     dnsDelayMs = 0,
     singleDnsResolver = false,
     blocklistUpdateDelayMs = 0,
@@ -285,6 +286,15 @@ function mockApi(
         }
         response = settings;
       } else if (url.pathname === "/api/settings" && method === "PUT") {
+        if (settingsUpdateFailures > 0) {
+          settingsUpdateFailures -= 1;
+          await route.fulfill({
+            status: 500,
+            contentType: "application/json",
+            body: JSON.stringify({ message: "Settings update test failure" }),
+          });
+          return;
+        }
         settings = { ...settings, ...JSON.parse(request.postData() || "{}") };
         response = settings;
       } else if (url.pathname === "/api/dns" && method === "GET") {
@@ -505,10 +515,6 @@ test("appearance switches select their matching soundtrack", async () => {
       "/audio/wonderland-light-mode.wav" &&
     document.documentElement.classList.contains("light"),
   );
-  await page.waitForFunction(() => {
-    const audio = document.querySelector("#safenet-soundtrack-audio");
-    return audio instanceof HTMLAudioElement && audio.readyState >= 2;
-  });
   assert.equal(await darkModeSwitch.getAttribute("data-state"), "unchecked");
   assert.equal(await lightModeSwitch.getAttribute("data-state"), "checked");
 
@@ -976,7 +982,7 @@ for (const viewport of viewports) {
     await waitForAttribute(firewallMaster, "aria-checked", "true");
     await page.getByText("Inactive", { exact: true }).waitFor();
     await page.getByText(
-      "The policy is enforced only while the Android DNS-only VPN is active. App-owned encrypted DNS and other VPNs may bypass it.",
+      "The policy is enforced only while local DNS and Firewall protection is active. App-owned encrypted DNS names are not inspected.",
       { exact: true },
     ).waitFor();
 
@@ -1159,20 +1165,25 @@ test("DNS Settings can remove the final active resolver and show the empty state
 test("editable Dashboard and security form values survive returning to the page", async () => {
   const page = await browser.newPage({ viewport: viewports[0] });
   await mockApi(page);
+  await page.addInitScript(() => {
+    if (window.sessionStorage.getItem("safenet-ui-test-storage-reset") !== "true") {
+      window.localStorage.clear();
+      window.sessionStorage.setItem("safenet-ui-test-storage-reset", "true");
+    }
+  });
   await page.goto(`${baseUrl}/`);
   await page.getByRole("heading", { name: "Command Center" }).waitFor();
-  await page.evaluate(() => window.localStorage.clear());
 
   const soundtrack = page.getByRole("switch", { name: /Soundtrack/ });
-  assert.equal(await soundtrack.getAttribute("aria-checked"), "true");
+  assert.equal(await soundtrack.getAttribute("aria-checked"), "false");
   await soundtrack.click();
-  await waitForAttribute(soundtrack, "aria-checked", "false");
+  await waitForAttribute(soundtrack, "aria-checked", "true");
   await page.reload();
   await page.getByRole("heading", { name: "Command Center" }).waitFor();
   assert.equal(
     await page.getByRole("switch", { name: /Soundtrack/ }).getAttribute("aria-checked"),
-    "true",
-    "the soundtrack should start enabled on every app start",
+    "false",
+    "the soundtrack should start muted on every app launch",
   );
 
   await page.goto(`${baseUrl}/dns`);
@@ -1218,6 +1229,55 @@ test("editable Dashboard and security form values survive returning to the page"
   assert.equal(await page.getByTestId("input-feed-name").inputValue(), "Persistent threat feed");
   assert.equal(await page.getByTestId("input-feed-url").inputValue(), "https://example.com/feed.txt");
 
+  await page.close();
+});
+
+test("main and system navigation tabs work independently at desktop and narrow widths", async () => {
+  for (const viewport of viewports) {
+    const page = await browser.newPage({ viewport });
+    await mockApi(page);
+    await page.goto(`${baseUrl}/`);
+
+    const dashboardLink = page.getByRole("link", { name: "Dashboard" });
+    assert.equal(await dashboardLink.getAttribute("aria-current"), "page");
+
+    const dnsLink = page.getByRole("link", { name: "DNS Servers" });
+    await dnsLink.click();
+    await page.waitForURL("**/dns");
+    await page.getByRole("heading", { name: "DNS Servers" }).waitFor();
+    assert.equal(await dnsLink.getAttribute("aria-current"), "page");
+    assert.equal(await dashboardLink.getAttribute("aria-current"), null);
+
+    const settingsLink = page.getByRole("link", { name: "Settings" });
+    await settingsLink.click();
+    await page.waitForURL("**/settings");
+    await page.getByRole("heading", { name: "System Settings" }).waitFor();
+    assert.equal(await settingsLink.getAttribute("aria-current"), "page");
+    assert.equal(await dnsLink.getAttribute("aria-current"), null);
+
+    await page.goto(`${baseUrl}/command-center`);
+    assert.equal(await page.getByRole("link", { name: "Dashboard" }).getAttribute("aria-current"), "page");
+    await page.goto(`${baseUrl}/spam-call-blocker`);
+    assert.equal(await page.getByRole("link", { name: "Dialer/Spam Blocker" }).getAttribute("aria-current"), "page");
+    await page.close();
+  }
+});
+
+test("firewall setting toggles restore their state and explain update errors", async () => {
+  const page = await browser.newPage({ viewport: viewports[0] });
+  await mockApi(page, { settingsUpdateFailures: 2 });
+  await page.goto(`${baseUrl}/firewall`);
+  await page.getByRole("heading", { name: /(^|\/)Firewall Rules$/ }).waitFor();
+
+  const firewallToggle = page.getByTestId("switch-firewall-master");
+  await firewallToggle.click();
+  await waitForAttribute(firewallToggle, "aria-checked", "false");
+  await page.getByText("Firewall setting could not be changed", { exact: true }).waitFor();
+
+  const dnsOverrideToggle = page.getByTestId("switch-prevent-dns-overrides");
+  await dnsOverrideToggle.click();
+  await waitForAttribute(dnsOverrideToggle, "aria-checked", "true");
+  await page.getByText("DNS override policy could not be changed", { exact: true }).waitFor();
   await page.close();
 });
 

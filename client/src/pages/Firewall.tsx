@@ -496,7 +496,18 @@ export default function Firewall() {
             <Switch
               checked={firewallEnabled}
               disabled={!settings || updateSettings.isPending}
-              onCheckedChange={(checked) => updateSettings.mutate({ firewallEnabled: checked })}
+              onCheckedChange={(checked) => updateSettings.mutate(
+                { firewallEnabled: checked },
+                {
+                  onError: (error) => toast({
+                    title: "Firewall setting could not be changed",
+                    description: error instanceof Error
+                      ? error.message
+                      : "SafeNet restored the previous setting. Try again.",
+                    variant: "destructive",
+                  }),
+                },
+              )}
                 aria-label="Enable DNS filtering"
               data-testid="switch-firewall-master"
             />
@@ -536,7 +547,18 @@ export default function Firewall() {
               <Switch
                 checked={preventDnsOverrides}
                 disabled={!settings || updateSettings.isPending}
-                onCheckedChange={(checked) => updateSettings.mutate({ preventDnsOverrides: checked })}
+                onCheckedChange={(checked) => updateSettings.mutate(
+                  { preventDnsOverrides: checked },
+                  {
+                    onError: (error) => toast({
+                      title: "DNS override policy could not be changed",
+                      description: error instanceof Error
+                        ? error.message
+                        : "SafeNet restored the previous setting. Try again.",
+                      variant: "destructive",
+                    }),
+                  },
+                )}
                 aria-label="Save DNS Override Policy"
                 data-testid="switch-prevent-dns-overrides"
               />

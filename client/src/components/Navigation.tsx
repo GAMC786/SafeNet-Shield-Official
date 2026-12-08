@@ -19,6 +19,15 @@ const systemServiceItems = [
   { path: "/billing", label: "Premium", icon: CreditCard },
 ];
 
+const routeAliases: Record<string, readonly string[]> = {
+  "/": ["/command-center"],
+  "/secure-dialer": ["/spam-call-blocker"],
+};
+
+function isNavItemActive(location: string, path: string) {
+  return location === path || routeAliases[path]?.includes(location) === true;
+}
+
 const navItemClass =
   "relative flex w-full flex-col items-center justify-center rounded-xl p-3 transition-all duration-300 cursor-pointer group";
 const navInactiveClass = "text-muted-foreground hover:text-white hover:bg-white/5";
@@ -35,29 +44,31 @@ export function SystemNavigation() {
     >
       <div className="mx-auto grid h-full w-full max-w-7xl grid-cols-5">
         {systemServiceItems.map((item) => {
-          const isActive = location === item.path;
+          const isActive = isNavItemActive(location, item.path);
           const isPremiumItem = item.path === "/billing";
           const Icon = item.icon;
 
           return (
-            <Link key={item.path} href={item.path} className="flex w-full min-w-0 justify-center">
-              <div
-                className={cn(
-                  navItemClass,
-                  isActive ? "text-primary bg-primary/10" : navInactiveClass,
-                  isPremiumItem && "safenet-premium-nav-item",
-                )}
-              >
-                {isActive && (
-                  <motion.div
-                    layoutId="activeSystemTab"
-                    className="absolute -bottom-1 inset-x-0 z-10 mx-auto h-1 w-8 rounded-full bg-primary safenet-theme-glow"
-                    transition={{ type: "spring", stiffness: 300, damping: 30 }}
-                  />
-                )}
-                <Icon className={cn(navIconClass, isActive && "safenet-icon-glow")} />
-                <span className={cn(navLabelClass, "text-center leading-tight")}>{item.label}</span>
-              </div>
+            <Link
+              key={item.path}
+              href={item.path}
+              aria-current={isActive ? "page" : undefined}
+              className={cn(
+                navItemClass,
+                "flex w-full min-w-0 justify-center",
+                isActive ? "text-primary bg-primary/10" : navInactiveClass,
+                isPremiumItem && "safenet-premium-nav-item",
+              )}
+            >
+              {isActive && (
+                <motion.div
+                  layoutId="activeSystemTab"
+                  className="absolute -bottom-1 inset-x-0 z-10 mx-auto h-1 w-8 rounded-full bg-primary safenet-theme-glow"
+                  transition={{ type: "spring", stiffness: 300, damping: 30 }}
+                />
+              )}
+              <Icon className={cn(navIconClass, isActive && "safenet-icon-glow")} />
+              <span className={cn(navLabelClass, "text-center leading-tight")}>{item.label}</span>
             </Link>
           );
         })}
@@ -76,29 +87,31 @@ export function Navigation() {
     >
       <div className="grid h-full w-full grid-cols-5">
         {navItems.map((item) => {
-          const isActive = location === item.path;
+          const isActive = isNavItemActive(location, item.path);
           const Icon = item.icon;
 
           return (
-            <Link key={item.path} href={item.path} className="flex min-w-0 justify-center">
-              <div 
-                className={cn(
-                  navItemClass,
-                  isActive ? "text-primary bg-primary/10" : navInactiveClass,
-                )}
-              >
-                {isActive && (
-                  <motion.div
-                    layoutId="activeTab"
-                    className="absolute -top-1 inset-x-0 flex justify-center"
-                    transition={{ type: "spring", stiffness: 300, damping: 30 }}
-                  >
-                    <div className="h-1 w-8 rounded-full bg-primary safenet-theme-glow" />
-                  </motion.div>
-                )}
-                <Icon className={cn(navIconClass, isActive && "safenet-icon-glow")} />
-                <span className={cn(navLabelClass, "text-center leading-tight")}>{item.label}</span>
-              </div>
+            <Link
+              key={item.path}
+              href={item.path}
+              aria-current={isActive ? "page" : undefined}
+              className={cn(
+                navItemClass,
+                "flex min-w-0 justify-center",
+                isActive ? "text-primary bg-primary/10" : navInactiveClass,
+              )}
+            >
+              {isActive && (
+                <motion.div
+                  layoutId="activeTab"
+                  className="absolute -top-1 inset-x-0 flex justify-center"
+                  transition={{ type: "spring", stiffness: 300, damping: 30 }}
+                >
+                  <div className="h-1 w-8 rounded-full bg-primary safenet-theme-glow" />
+                </motion.div>
+              )}
+              <Icon className={cn(navIconClass, isActive && "safenet-icon-glow")} />
+              <span className={cn(navLabelClass, "text-center leading-tight")}>{item.label}</span>
             </Link>
           );
         })}
