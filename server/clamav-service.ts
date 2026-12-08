@@ -1,10 +1,15 @@
 import {
+  ensureLocalClamAvReady,
+  getLocalClamAvRuntimeStatus,
   isLocalClamAvEnabled,
   localClamAvHeaders,
   localClamAvUrl,
 } from "./clamav-local";
 
+export type ClamAvMode = "remote" | "local" | "invalid" | "unconfigured";
+
 export type ClamAvStatus = {
+  mode: ClamAvMode;
   configured: boolean;
   reachable: boolean;
   verified: boolean;
@@ -79,6 +84,22 @@ function getClamAvUrl() {
   }
 }
 
+function getClamAvMode(): ClamAvMode {
+  const configuredUrl = process.env.CLAMAV_REST_URL?.trim();
+  if (!configuredUrl) {
+    return isLocalClamAvEnabled() ? "local" : "unconfigured";
+  }
+
+  try {
+    const url = new URL(configuredUrl);
+    return ["http:", "https:"].includes(url.protocol) && !url.username && !url.password
+      ? "remote"
+      : "invalid";
+  } catch {
+    return "invalid";
+  }
+}
+
 function requestHeaders(url: string) {
   return url === localClamAvUrl()
     ? localClamAvHeaders()
@@ -88,10 +109,11 @@ function requestHeaders(url: string) {
 function unavailable(
   message: string,
   verification: ClamAvVerificationRecord | LocalVerification | null,
-  configured = Boolean(process.env.CLAMAV_REST_URL?.trim()),
+  mode: ClamAvMode,
 ): ClamAvStatus {
   return {
-    configured,
+    mode,
+    configured: mode === "remote" || mode === "local",
     reachable: false,
     verified: false,
     message,
@@ -185,7 +207,10 @@ async function requestHealth(url: string) {
     // Some clamd REST wrappers return a plain-text health response.
   }
   if (!response.ok) {
-    throw new Error(`ClamAV REST health check failed with HTTP ${response.status}.`);
+    const detail = responseMessage(body);
+    throw new Error(
+      `ClamAV REST health check failed with HTTP ${response.status}${detail ? `: ${detail.slice(0, 300)}` : "."}`,
+    );
   }
   const engineVersion = body && typeof body === "object"
     ? (body as Record<string, unknown>).version ?? (body as Record<string, unknown>).clamav_version
@@ -225,29 +250,48 @@ export async function getClamAvStatus(store?: ClamAvVerificationStore): Promise<
     verificationReadError = error;
   }
 
+  const mode = getClamAvMode();
   const url = getClamAvUrl();
   if (!url) {
     return unavailable(
-      process.env.CLAMAV_REST_URL?.trim()
+      mode === "invalid"
         ? "ClamAV REST configuration is invalid. Set CLAMAV_REST_URL to an http(s) URL without embedded credentials."
-        : "ClamAV REST is not configured. Set CLAMAV_REST_URL in the deployment.",
+        : "ClamAV is not configured. Set a remote REST endpoint or enable the local sidecar.",
       verification,
-      false,
+      mode,
     );
+  }
+  if (mode === "local") {
+    let localStatus = getLocalClamAvRuntimeStatus();
+    if (!localStatus.ready && !localStatus.starting && localStatus.lastError && localStatus.retryAt <= Date.now()) {
+      void ensureLocalClamAvReady().catch(() => {});
+      localStatus = getLocalClamAvRuntimeStatus();
+    }
+    if (!localStatus.ready) {
+      const secondsUntilRetry = Math.max(0, Math.ceil((localStatus.retryAt - Date.now()) / 1000));
+      const message = localStatus.starting
+        ? "Local ClamAV sidecar is starting and refreshing signatures."
+        : localStatus.lastError
+          ? `Local ClamAV sidecar is unavailable: ${localStatus.lastError}${secondsUntilRetry ? ` Automatic retry in about ${secondsUntilRetry} seconds.` : ""}`
+          : "Local ClamAV sidecar has not started yet.";
+      return unavailable(message, verification, mode);
+    }
   }
   try {
     const { engineVersion } = await requestHealth(url);
     const verified = !verificationReadError && isCurrentVerification(verification, url, engineVersion);
+    const engineName = mode === "local" ? "Local ClamAV sidecar" : "ClamAV REST";
     const message = verificationReadError
-      ? "ClamAV REST is reachable, but shared verification evidence could not be read."
+      ? `${engineName} is reachable, but shared verification evidence could not be read.`
       : verified
-        ? "ClamAV REST is reachable and verified for explicit file scans."
+        ? `${engineName} is reachable and verified for explicit file scans.`
         : verification && verification.endpointUrl === url && verification.engineVersion !== engineVersion
-          ? "ClamAV REST is reachable, but its stored proof is stale for the current engine version."
+          ? `${engineName} is reachable, but its stored proof is stale for the current engine version.`
           : engineVersion
-            ? "ClamAV REST is reachable, but its clean and threat scan proof has not been verified for this engine."
-            : "ClamAV REST is reachable, but it did not report an engine version that can validate shared proof.";
+            ? `${engineName} is reachable, but its clean and threat scan proof has not been verified for this engine.`
+            : `${engineName} is reachable, but it did not report an engine version that can validate shared proof.`;
     return {
+      mode,
       configured: true,
       reachable: true,
       verified,
@@ -259,10 +303,11 @@ export async function getClamAvStatus(store?: ClamAvVerificationStore): Promise<
       ...(engineVersion ? { engineVersion } : {}),
     };
   } catch (error) {
+    const engineName = mode === "local" ? "Local ClamAV sidecar" : "ClamAV REST";
     return unavailable(
-      `ClamAV REST could not be reached: ${error instanceof Error ? error.message : "request failed"}`,
+      `${engineName} could not be reached: ${error instanceof Error ? error.message : "request failed"}`,
       verification,
-      true,
+      mode,
     );
   }
 }
@@ -320,6 +365,17 @@ export async function verifyClamAv(store?: ClamAvVerificationStore): Promise<Cla
   const verifiedAt = new Date().toISOString();
   if (!url) {
     throw new Error("ClamAV REST is not configured. Set CLAMAV_REST_URL in the deployment.");
+  }
+  if (getClamAvMode() === "local") {
+    const localStatus = getLocalClamAvRuntimeStatus();
+    if (!localStatus.ready) {
+      const retryWait = Math.max(0, Math.ceil((localStatus.retryAt - Date.now()) / 1000));
+      throw new Error(
+        localStatus.lastError
+          ? `Local ClamAV sidecar is unavailable: ${localStatus.lastError}${retryWait ? ` Retry in about ${retryWait} seconds.` : ""}`
+          : "Local ClamAV sidecar is not ready yet. Wait for signature setup to finish, then try verification again.",
+      );
+    }
   }
 
   const checks: ClamAvVerificationChecks = {

@@ -339,7 +339,13 @@ export default function Antivirus() {
               : <Shield className="mt-0.5 h-5 w-5 text-primary" />}
             <div>
               <div className="flex flex-wrap items-center gap-2">
-                <h2 className="font-display text-lg tracking-wider">ClamAV REST engine</h2>
+                <h2 className="font-display text-lg tracking-wider">
+                  {clamAv.data?.mode === "local"
+                    ? "ClamAV local sidecar"
+                    : clamAv.data?.mode === "remote"
+                      ? "ClamAV REST engine"
+                      : "ClamAV engine"}
+                </h2>
                 <Badge
                   variant="outline"
                   className={clamAv.data?.verified

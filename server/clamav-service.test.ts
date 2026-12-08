@@ -7,6 +7,7 @@ import {
 } from "./clamav-service";
 
 const originalUrl = process.env.CLAMAV_REST_URL;
+const originalLocalMode = process.env.CLAMAV_LOCAL_MODE;
 const originalFetch = globalThis.fetch;
 
 afterEach(() => {
@@ -14,6 +15,11 @@ afterEach(() => {
     delete process.env.CLAMAV_REST_URL;
   } else {
     process.env.CLAMAV_REST_URL = originalUrl;
+  }
+  if (originalLocalMode === undefined) {
+    delete process.env.CLAMAV_LOCAL_MODE;
+  } else {
+    process.env.CLAMAV_LOCAL_MODE = originalLocalMode;
   }
   globalThis.fetch = originalFetch;
 });
@@ -52,12 +58,25 @@ test("ClamAV verification proves both clean and EICAR threat responses", async (
   assert.equal(scanCount, 2);
 
   const status = await getClamAvStatus();
+  assert.equal(status.mode, "remote");
   assert.equal(status.reachable, true);
   assert.equal(status.verified, true);
   assert.equal(status.engineVersion, "1.2.3");
 
   const scan = await scanWithClamAv(Buffer.from("a clean user file"));
   assert.equal(scan.verdict, "clean");
+});
+
+test("ClamAV status identifies an unready local sidecar without exposing its endpoint", async () => {
+  delete process.env.CLAMAV_REST_URL;
+  process.env.CLAMAV_LOCAL_MODE = "true";
+
+  const status = await getClamAvStatus();
+  assert.equal(status.mode, "local");
+  assert.equal(status.configured, true);
+  assert.equal(status.reachable, false);
+  assert.match(status.message, /Local ClamAV sidecar/);
+  assert.equal("endpointUrl" in status, false);
 });
 
 test("ClamAV scanning stays unavailable until verification passes", async () => {
@@ -135,6 +154,7 @@ test("ClamAV configuration with embedded credentials is rejected", async () => {
   process.env.CLAMAV_REST_URL = "https://user:password@clamav.example.test";
 
   const status = await getClamAvStatus();
+  assert.equal(status.mode, "invalid");
   assert.equal(status.configured, false);
   assert.equal(status.reachable, false);
   assert.match(status.message, /without embedded credentials/);

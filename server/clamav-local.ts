@@ -10,9 +10,15 @@ const execFileAsync = promisify(execFile);
 const LOCAL_MODE = "true";
 const DEFAULT_PORT = 3310;
 const MAX_SCAN_BYTES = 64 * 1024 * 1024;
+const STARTUP_RETRY_BASE_MS = 30_000;
+const STARTUP_RETRY_MAX_MS = 5 * 60_000;
 
 let clamdProcess: ChildProcess | null = null;
 let readyPromise: Promise<void> | null = null;
+let localReady = false;
+let lastStartupError: string | null = null;
+let startupFailureCount = 0;
+let nextStartupRetryAt = 0;
 const requestToken = randomBytes(32).toString("hex");
 
 function stateDirectory() {
@@ -89,11 +95,33 @@ async function refreshSignatures() {
       maxBuffer: 2 * 1024 * 1024,
     });
   } catch (error) {
-    const message = error instanceof Error ? error.message : "freshclam failed";
+    const processError = error as Error & { stderr?: string; stdout?: string };
+    const output = [processError.stderr, processError.stdout]
+      .filter((value): value is string => Boolean(value?.trim()))
+      .join("\n")
+      .trim();
+    const message = output || (error instanceof Error ? error.message : "freshclam failed");
     if (!/up to date|database is up-to-date/i.test(message)) {
-      throw new Error(`ClamAV signatures could not be refreshed: ${message.slice(0, 300)}`);
+      throw new Error(`ClamAV signatures could not be refreshed: ${redactCredentials(message).slice(0, 300)}`);
     }
   }
+}
+
+function redactCredentials(value: string) {
+  return value.replace(
+    /(https?:\/\/)[^/\s:@]+:[^/\s@]+@/gi,
+    "$1[redacted]@",
+  );
+}
+
+function startupErrorMessage(error: unknown) {
+  const processError = error as Error & { stderr?: string; stdout?: string };
+  const details = [processError.stderr, processError.stdout]
+    .filter((value): value is string => Boolean(value?.trim()))
+    .join("\n")
+    .trim();
+  const message = details || (error instanceof Error ? error.message : "Local ClamAV startup failed.");
+  return redactCredentials(message).slice(0, 500);
 }
 
 function startDaemon() {
@@ -150,12 +178,39 @@ export async function ensureLocalClamAvReady() {
     throw new Error("Local ClamAV mode is not enabled.");
   }
   if (!readyPromise) {
-    readyPromise = initialize().catch((error) => {
+    if (Date.now() < nextStartupRetryAt) {
+      throw new Error(lastStartupError || "Local ClamAV startup is waiting for its next retry.");
+    }
+    readyPromise = initialize().then(() => {
+      localReady = true;
+      lastStartupError = null;
+      startupFailureCount = 0;
+      nextStartupRetryAt = 0;
+    }).catch((error) => {
+      localReady = false;
+      lastStartupError = startupErrorMessage(error);
+      const exponent = Math.min(startupFailureCount, 4);
+      const retryDelayMs = Math.min(
+        STARTUP_RETRY_BASE_MS * 2 ** exponent,
+        STARTUP_RETRY_MAX_MS,
+      );
+      startupFailureCount = Math.min(startupFailureCount + 1, 4);
+      nextStartupRetryAt = Date.now() + retryDelayMs;
       readyPromise = null;
-      throw error;
+      throw new Error(lastStartupError);
     });
   }
   await readyPromise;
+}
+
+export function getLocalClamAvRuntimeStatus() {
+  return {
+    enabled: isLocalClamAvEnabled(),
+    ready: localReady,
+    starting: Boolean(readyPromise && !localReady),
+    lastError: lastStartupError,
+    retryAt: nextStartupRetryAt,
+  };
 }
 
 export async function localClamAvHealth() {

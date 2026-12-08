@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiFetch } from "@/lib/api";
 
 export type ClamAvStatus = {
+  mode: "remote" | "local" | "invalid" | "unconfigured";
   configured: boolean;
   reachable: boolean;
   verified: boolean;
@@ -39,6 +40,11 @@ export function useClamAvStatus() {
       return response.json() as Promise<ClamAvStatus>;
     },
     staleTime: 30_000,
+    refetchInterval: (query) => (
+      query.state.data?.mode === "local" && !query.state.data.reachable
+        ? 15_000
+        : false
+    ),
     retry: false,
   });
 }
