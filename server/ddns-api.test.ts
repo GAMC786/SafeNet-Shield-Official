@@ -668,3 +668,129 @@ test("manual DDNS updates return a non-success response with provider failure de
     });
   }
 });
+
+test("scheduled DDNS checks skip IP discovery when no updater is due", async () => {
+  const { runDdnsSchedulerCheck } = await import("./ddns-service");
+  const storage = createTestStorage();
+  const updater = await storage.createDdnsUpdater({
+    hostname: "home.example.test",
+    provider: "duckdns",
+    apiKey: "test-token",
+    updateInterval: 3_600_000,
+  });
+  updater.lastUpdateTime = new Date(Date.now() - 30_000);
+
+  const originalFetch = globalThis.fetch;
+  let requests = 0;
+  globalThis.fetch = async () => {
+    requests += 1;
+    throw new Error("An idle scheduler tick must not fetch the public IP");
+  };
+
+  try {
+    assert.deepEqual(await runDdnsSchedulerCheck(storage), []);
+    assert.equal(requests, 0);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("scheduled DDNS IP lookup backs off after failure and recovers", async () => {
+  const { runDdnsSchedulerCheck } = await import("./ddns-service");
+  const storage = createTestStorage();
+  const startTime = Date.now();
+  const updater = await storage.createDdnsUpdater({
+    hostname: "home.example.test",
+    provider: "duckdns",
+    apiKey: "test-token",
+    updateInterval: 3_600_000,
+  });
+  updater.lastUpdateTime = new Date(startTime - 7_200_000);
+
+  const originalFetch = globalThis.fetch;
+  const originalNow = Date.now;
+  let currentTime = startTime;
+  let ipLookupRequests = 0;
+  let providerRequests = 0;
+  Date.now = () => currentTime;
+  globalThis.fetch = async (input) => {
+    if (String(input).includes("api.ipify.org")) {
+      ipLookupRequests += 1;
+      if (ipLookupRequests === 1) throw new Error("simulated transient timeout");
+      return new Response(JSON.stringify({ ip: "198.51.100.21" }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
+    }
+    providerRequests += 1;
+    return new Response("OK", { status: 200 });
+  };
+
+  try {
+    await assert.rejects(runDdnsSchedulerCheck(storage), /Could not determine public IP/);
+    assert.equal(ipLookupRequests, 1);
+
+    assert.deepEqual(await runDdnsSchedulerCheck(storage), []);
+    assert.equal(ipLookupRequests, 1, "one-second ticks must respect the retry delay");
+    assert.equal(providerRequests, 0);
+
+    currentTime += 30_000;
+    const recovered = await runDdnsSchedulerCheck(storage);
+    assert.equal(ipLookupRequests, 2);
+    assert.equal(providerRequests, 1);
+    assert.equal(recovered.length, 1);
+    assert.equal(recovered[0].success, true);
+  } finally {
+    globalThis.fetch = originalFetch;
+    Date.now = originalNow;
+  }
+});
+
+test("scheduled DDNS checks do not overlap while public IP discovery is in flight", async () => {
+  const { runDdnsSchedulerCheck } = await import("./ddns-service");
+  const storage = createTestStorage();
+  const updater = await storage.createDdnsUpdater({
+    hostname: "home.example.test",
+    provider: "duckdns",
+    apiKey: "test-token",
+    updateInterval: 3_600_000,
+  });
+  updater.lastUpdateTime = new Date(Date.now() - 7_200_000);
+
+  const originalFetch = globalThis.fetch;
+  let resolveLookupStarted: (() => void) | undefined;
+  let releaseLookup: (() => void) | undefined;
+  const lookupStarted = new Promise<void>((resolve) => {
+    resolveLookupStarted = resolve;
+  });
+  const lookupResponse = new Promise<Response>((resolve) => {
+    releaseLookup = () => resolve(new Response(JSON.stringify({ ip: "198.51.100.21" }), {
+      status: 200,
+      headers: { "Content-Type": "application/json" },
+    }));
+  });
+  let ipLookupRequests = 0;
+  globalThis.fetch = async (input) => {
+    if (String(input).includes("api.ipify.org")) {
+      ipLookupRequests += 1;
+      resolveLookupStarted?.();
+      return lookupResponse;
+    }
+    return new Response("OK", { status: 200 });
+  };
+
+  try {
+    const firstCheck = runDdnsSchedulerCheck(storage);
+    await lookupStarted;
+    assert.deepEqual(await runDdnsSchedulerCheck(storage), []);
+    assert.equal(ipLookupRequests, 1);
+
+    releaseLookup?.();
+    const result = await firstCheck;
+    assert.equal(result.length, 1);
+    assert.equal(result[0].success, true);
+  } finally {
+    releaseLookup?.();
+    globalThis.fetch = originalFetch;
+  }
+});

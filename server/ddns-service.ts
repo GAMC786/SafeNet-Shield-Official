@@ -4,6 +4,7 @@ import {
   DDNS_MIN_INTERVAL_SECONDS,
   DDNS_SCHEDULER_INTERVAL_SECONDS,
 } from "@shared/schema";
+import type { DdnsUpdater } from "@shared/schema";
 import type { IStorage } from "./storage";
 import { getCloudflareStatus, updateCloudflareDns } from "./replit_integrations/cloudflare/client";
 
@@ -13,6 +14,11 @@ type DdnsSchedulerStorage = Pick<
 > & Partial<Pick<IStorage, "claimDdnsUpdate">>;
 
 const activeDdnsUpdates = new Set<number>();
+const DDNS_IP_LOOKUP_BACKOFF_BASE_MS = 30_000;
+const DDNS_IP_LOOKUP_BACKOFF_MAX_MS = 5 * 60_000;
+let scheduledIpLookupFailures = 0;
+let scheduledIpLookupRetryAt = 0;
+let scheduledCheckInFlight = false;
 
 export type DdnsUpdateResult =
   | { success: true }
@@ -352,33 +358,25 @@ export async function forceUpdateDdns(
   }
 }
 
-// Check and update all enabled DDNS updaters
-// If clientIp is provided, use it instead of fetching server's IP
-export async function checkAndUpdateDdns(
-  clientIp?: string,
-  schedulerStorage: DdnsSchedulerStorage = storage,
+function getDueDdnsUpdaters(
+  updaters: DdnsUpdater[],
   targetUpdaterId?: number,
-): Promise<DdnsUpdateAttempt[]> {
-  const updaters = await schedulerStorage.getDdnsUpdaters();
-  const currentIp = clientIp || await getCurrentPublicIp();
-  const results: DdnsUpdateAttempt[] = [];
-
-  for (const updater of updaters) {
-    if (!updater.isEnabled || (targetUpdaterId !== undefined && updater.id !== targetUpdaterId)) continue;
-
-    // SafeNet DDNS represents the public IP of the device using the app.
-    // The hosted scheduler only knows the Replit server's public IP, so it
-    // must never overwrite a device-managed SafeNet record. SafeNet records
-    // are updated through the client-IP routes instead.
-    if (updater.provider.toLowerCase() === "safenet") {
-      continue;
+  nowSeconds = Math.floor(Date.now() / 1000),
+): DdnsUpdater[] {
+  return updaters.filter((updater) => {
+    if (!updater.isEnabled || (targetUpdaterId !== undefined && updater.id !== targetUpdaterId)) {
+      return false;
     }
 
-    // Check if update is needed
+    // SafeNet DDNS represents the public IP of the device using the app. The
+    // hosted scheduler only knows Replit's IP and must not overwrite it.
+    if (updater.provider.toLowerCase() === "safenet") {
+      return false;
+    }
+
     const lastUpdateSeconds = updater.lastUpdateTime
       ? Math.floor(new Date(updater.lastUpdateTime).getTime() / 1000)
       : 0;
-    const nowSeconds = Math.floor(Date.now() / 1000);
     const timeSinceLastUpdateSeconds = nowSeconds - lastUpdateSeconds;
     const updateIntervalSeconds = updater.updateInterval === null
       ? DDNS_DEFAULT_INTERVAL_SECONDS
@@ -387,23 +385,37 @@ export async function checkAndUpdateDdns(
           Math.ceil(updater.updateInterval / 1000),
         );
 
-    if (timeSinceLastUpdateSeconds < updateIntervalSeconds) {
-      continue; // Respect the configured provider write interval
-    }
+    return (
+      timeSinceLastUpdateSeconds >= updateIntervalSeconds &&
+      !activeDdnsUpdates.has(updater.id)
+    );
+  });
+}
 
-    // Avoid overlapping scheduler and manual updates for the same updater.
-    if (activeDdnsUpdates.has(updater.id)) {
-      continue;
-    }
+async function updateDueDdnsUpdaters(
+  dueUpdaters: DdnsUpdater[],
+  currentIp: string,
+  schedulerStorage: DdnsSchedulerStorage,
+): Promise<DdnsUpdateAttempt[]> {
+  const results: DdnsUpdateAttempt[] = [];
+
+  for (const updater of dueUpdaters) {
+    if (activeDdnsUpdates.has(updater.id)) continue;
+
+    const nowSeconds = Math.floor(Date.now() / 1000);
+    const updateIntervalSeconds = updater.updateInterval === null
+      ? DDNS_DEFAULT_INTERVAL_SECONDS
+      : Math.max(
+          DDNS_MIN_INTERVAL_SECONDS,
+          Math.ceil(updater.updateInterval / 1000),
+        );
 
     if (schedulerStorage.claimDdnsUpdate) {
       const claimed = await schedulerStorage.claimDdnsUpdate(
         updater.id,
         new Date((nowSeconds - updateIntervalSeconds) * 1000),
       );
-      if (!claimed) {
-        continue;
-      }
+      if (!claimed) continue;
     }
 
     activeDdnsUpdates.add(updater.id);
@@ -413,7 +425,7 @@ export async function checkAndUpdateDdns(
         updater.provider,
         updater.apiKey,
         currentIp,
-        updater.customUrl
+        updater.customUrl,
       );
       const attempt: DdnsUpdateAttempt = {
         updaterId: updater.id,
@@ -437,18 +449,69 @@ export async function checkAndUpdateDdns(
   return results;
 }
 
+// Check enabled updaters before discovering the server's IP, so idle scheduler
+// ticks never make external requests. An explicit client IP bypasses lookup.
+export async function checkAndUpdateDdns(
+  clientIp?: string,
+  schedulerStorage: DdnsSchedulerStorage = storage,
+  targetUpdaterId?: number,
+): Promise<DdnsUpdateAttempt[]> {
+  const updaters = await schedulerStorage.getDdnsUpdaters();
+  const dueUpdaters = getDueDdnsUpdaters(updaters, targetUpdaterId);
+  if (dueUpdaters.length === 0) return [];
+
+  const currentIp = clientIp || await getCurrentPublicIp();
+  return updateDueDdnsUpdaters(dueUpdaters, currentIp, schedulerStorage);
+}
+
+export async function runDdnsSchedulerCheck(
+  schedulerStorage: DdnsSchedulerStorage = storage,
+): Promise<DdnsUpdateAttempt[]> {
+  if (scheduledCheckInFlight) return [];
+  scheduledCheckInFlight = true;
+
+  try {
+    const updaters = await schedulerStorage.getDdnsUpdaters();
+    const dueUpdaters = getDueDdnsUpdaters(updaters);
+    if (dueUpdaters.length === 0 || Date.now() < scheduledIpLookupRetryAt) return [];
+
+    let currentIp: string;
+    try {
+      currentIp = await getCurrentPublicIp();
+      scheduledIpLookupFailures = 0;
+      scheduledIpLookupRetryAt = 0;
+    } catch (error) {
+      const backoffExponent = Math.min(scheduledIpLookupFailures, 4);
+      const backoffMs = Math.min(
+        DDNS_IP_LOOKUP_BACKOFF_BASE_MS * 2 ** backoffExponent,
+        DDNS_IP_LOOKUP_BACKOFF_MAX_MS,
+      );
+      scheduledIpLookupFailures = Math.min(scheduledIpLookupFailures + 1, 4);
+      scheduledIpLookupRetryAt = Date.now() + backoffMs;
+      throw error;
+    }
+
+    return await updateDueDdnsUpdaters(dueUpdaters, currentIp, schedulerStorage);
+  } finally {
+    scheduledCheckInFlight = false;
+  }
+}
+
 // Start periodic DDNS check. All scheduler decisions use seconds; the
 // millisecond conversion is isolated to the legacy persistence boundary.
 export function startDdnsScheduler(): NodeJS.Timer {
+  const runCheck = (initial = false) => {
+    runDdnsSchedulerCheck().catch((err) => {
+      console.error(initial ? "Initial DDNS check failed:" : "DDNS scheduler error:", err);
+    });
+  };
   const interval = setInterval(
-    () => {
-      checkAndUpdateDdns().catch((err) => console.error("DDNS scheduler error:", err));
-    },
+    () => runCheck(),
     DDNS_SCHEDULER_INTERVAL_SECONDS * 1000
   );
 
   // Run immediately on startup
-  checkAndUpdateDdns().catch((err) => console.error("Initial DDNS check failed:", err));
+  runCheck(true);
 
   return interval;
 }
