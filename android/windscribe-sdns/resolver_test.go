@@ -4,9 +4,11 @@ import (
 	"context"
 	"errors"
 	"net/netip"
+	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/AdguardTeam/dnsproxy/upstream"
 	"github.com/ameshkov/dnsstamps"
 	"github.com/miekg/dns"
 )
@@ -124,6 +126,90 @@ func TestConfigStampBuildsBootstrappedProviderStamps(t *testing.T) {
 	}
 }
 
+func TestConfigStampBuildsBootstrappedSecondaryEndpoints(t *testing.T) {
+	tests := []struct {
+		name          string
+		config        ResolverConfig
+		proto         dnsstamps.StampProtoType
+		serverAddress string
+		provider      string
+		path          string
+	}{
+		{
+			name:          "plain",
+			config:        ResolverConfig{Type: "plain", Primary: "1.1.1.1", Secondary: "8.8.8.8"},
+			proto:         dnsstamps.StampProtoTypePlain,
+			serverAddress: "8.8.8.8:53",
+		},
+		{
+			name:          "DoT",
+			config:        ResolverConfig{Type: "dot", Primary: "dns.primary.example", BootstrapIP: "1.1.1.1", Secondary: "dns.backup.example", SecondaryBootstrap: "8.8.8.8"},
+			proto:         dnsstamps.StampProtoTypeTLS,
+			serverAddress: "8.8.8.8:853",
+			provider:      "dns.backup.example",
+		},
+		{
+			name:          "DoH",
+			config:        ResolverConfig{Type: "doh", Primary: "https://primary.example/dns-query", BootstrapIP: "1.1.1.1", Secondary: "https://backup.example/resolve", SecondaryBootstrap: "8.8.8.8"},
+			proto:         dnsstamps.StampProtoTypeDoH,
+			serverAddress: "8.8.8.8:443",
+			provider:      "backup.example",
+			path:          "/resolve",
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			envelope, err := ConfigStamp(test.config)
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, secondary, err := stampsFromConfig(envelope)
+			if err != nil {
+				t.Fatal(err)
+			}
+			parsed, err := dnsstamps.NewServerStampFromString(secondary)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if parsed.Proto != test.proto || parsed.ServerAddrStr != test.serverAddress ||
+				parsed.ProviderName != test.provider || parsed.Path != test.path {
+				t.Fatalf("secondary stamp = %#v, want proto=%v address=%q provider=%q path=%q",
+					parsed, test.proto, test.serverAddress, test.provider, test.path)
+			}
+			resolver, err := New(envelope, time.Second)
+			if err != nil {
+				t.Fatalf("New(envelope) error = %v", err)
+			}
+			if resolver.secondary == nil {
+				t.Fatal("New(envelope) did not create a secondary upstream")
+			}
+			if err := resolver.Close(); err != nil {
+				t.Fatalf("Close() error = %v", err)
+			}
+		})
+	}
+}
+
+func TestConfigStampRejectsInvalidSecondaryEndpoint(t *testing.T) {
+	tests := []ResolverConfig{
+		{Type: "plain", Primary: "1.1.1.1", Secondary: "backup.example"},
+		{Type: "dot", Primary: "dns.example", BootstrapIP: "1.1.1.1", Secondary: "backup.example"},
+		{Type: "doh", Primary: "https://dns.example/query", BootstrapIP: "1.1.1.1", Secondary: "http://backup.example/query", SecondaryBootstrap: "8.8.8.8"},
+		{Type: "doh", Primary: "https://dns.example/query", BootstrapIP: "1.1.1.1", Secondary: "https://user@backup.example/query", SecondaryBootstrap: "8.8.8.8"},
+		{Type: "doh", Primary: "https://dns.example/query", BootstrapIP: "1.1.1.1", Secondary: "https://backup.example:99999/query", SecondaryBootstrap: "8.8.8.8"},
+		{Type: "sdns", Primary: "sdns://valid-stamp", Secondary: "8.8.8.8"},
+	}
+	for _, config := range tests {
+		envelope, err := ConfigStamp(config)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, _, err := stampsFromConfig(envelope); err == nil {
+			t.Fatalf("stampsFromConfig(%+v) unexpectedly succeeded", config)
+		}
+	}
+}
+
 func TestConfigStampRejectsMissingBootstrapAndInvalidDoH(t *testing.T) {
 	for _, config := range []ResolverConfig{
 		{Type: "dot", Primary: "dns.example"},
@@ -175,9 +261,10 @@ func TestCloseReturnsTheSameErrorIdempotently(t *testing.T) {
 	closeErr := errors.New("close failed")
 	upstream := &closeTrackingUpstream{closeErr: closeErr}
 	r := &Resolver{
-		upstream: upstream,
-		timeout:  time.Second,
-		inFlight: make(chan struct{}, maxInFlightExchanges),
+		upstream:        upstream,
+		timeout:         time.Second,
+		inFlight:        make(chan struct{}, maxInFlightExchanges),
+		secondaryFlight: make(chan struct{}, maxInFlightExchanges),
 	}
 	if err := r.Close(); !errors.Is(err, closeErr) {
 		t.Fatalf("first Close() error = %v, want %v", err, closeErr)
@@ -189,3 +276,153 @@ func TestCloseReturnsTheSameErrorIdempotently(t *testing.T) {
 		t.Fatalf("upstream Close() called %d times, want once", upstream.closeCalls)
 	}
 }
+
+type scriptedUpstream struct {
+	calls    atomic.Int32
+	response *dns.Msg
+	err      error
+	called   chan struct{}
+}
+
+func (u *scriptedUpstream) Exchange(req *dns.Msg) (*dns.Msg, error) {
+	u.calls.Add(1)
+	if u.called != nil {
+		select {
+		case u.called <- struct{}{}:
+		default:
+		}
+	}
+	if u.err != nil {
+		return nil, u.err
+	}
+	if u.response != nil {
+		return u.response.Copy(), nil
+	}
+	response := new(dns.Msg)
+	response.SetReply(req)
+	return response, nil
+}
+
+func (u *scriptedUpstream) Address() string { return "scripted" }
+func (u *scriptedUpstream) Close() error    { return nil }
+
+var _ upstream.Upstream = (*scriptedUpstream)(nil)
+
+func TestExchangeUsesSecondaryOnlyAfterPrimaryFailure(t *testing.T) {
+	tests := []struct {
+		name          string
+		primaryErr    error
+		secondaryErr  error
+		wantErr       bool
+		wantPrimary   int
+		wantSecondary int
+	}{
+		{name: "primary success", wantPrimary: 1},
+		{name: "secondary success", primaryErr: errors.New("primary unavailable"), wantPrimary: 1, wantSecondary: 1},
+		{name: "total failure", primaryErr: errors.New("primary unavailable"), secondaryErr: errors.New("secondary unavailable"), wantErr: true, wantPrimary: 1, wantSecondary: 1},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			primary := &scriptedUpstream{err: test.primaryErr}
+			secondary := &scriptedUpstream{err: test.secondaryErr}
+			resolver := &Resolver{
+				upstream:        primary,
+				secondary:       secondary,
+				timeout:         time.Second,
+				inFlight:        make(chan struct{}, maxInFlightExchanges),
+				secondaryFlight: make(chan struct{}, maxInFlightExchanges),
+			}
+			query := new(dns.Msg)
+			query.SetQuestion("example.com.", dns.TypeA)
+			raw, err := query.Pack()
+			if err != nil {
+				t.Fatal(err)
+			}
+			response, err := resolver.Exchange(context.Background(), raw)
+			if (err != nil) != test.wantErr {
+				t.Fatalf("Exchange() error = %v, wantErr %t", err, test.wantErr)
+			}
+			if !test.wantErr {
+				var decoded dns.Msg
+				if unpackErr := decoded.Unpack(response); unpackErr != nil {
+					t.Fatalf("response is invalid DNS: %v", unpackErr)
+				}
+				if decoded.Id != query.Id || len(decoded.Question) != 1 {
+					t.Fatalf("response = %+v, does not match query", &decoded)
+				}
+			}
+			if primary.calls.Load() != int32(test.wantPrimary) || secondary.calls.Load() != int32(test.wantSecondary) {
+				t.Fatalf("upstream calls = primary:%d secondary:%d, want primary:%d secondary:%d",
+					primary.calls.Load(), secondary.calls.Load(), test.wantPrimary, test.wantSecondary)
+			}
+		})
+	}
+}
+
+func TestExchangeFailureIsBoundedAndFallsBackAfterTimeout(t *testing.T) {
+	primary := &blockingUpstream{release: make(chan struct{})}
+	secondary := &scriptedUpstream{}
+	resolver := &Resolver{
+		upstream:        primary,
+		secondary:       secondary,
+		timeout:         20 * time.Millisecond,
+		inFlight:        make(chan struct{}, maxInFlightExchanges),
+		secondaryFlight: make(chan struct{}, maxInFlightExchanges),
+	}
+	query := new(dns.Msg)
+	query.SetQuestion("example.com.", dns.TypeA)
+	raw, err := query.Pack()
+	if err != nil {
+		t.Fatal(err)
+	}
+	response, err := resolver.Exchange(context.Background(), raw)
+	if err != nil {
+		t.Fatalf("Exchange() error = %v", err)
+	}
+	if len(response) == 0 || secondary.calls.Load() != 1 || primary.calls.Load() != 1 {
+		t.Fatalf("timeout fallback result length=%d calls primary:%d secondary:%d",
+			len(response), primary.calls.Load(), secondary.calls.Load())
+	}
+	close(primary.release)
+}
+
+func TestExchangeDoesNotFallbackAfterCallerCancellation(t *testing.T) {
+	primary := &scriptedUpstream{err: errors.New("primary unavailable")}
+	secondary := &scriptedUpstream{}
+	resolver := &Resolver{
+		upstream:        primary,
+		secondary:       secondary,
+		timeout:         time.Second,
+		inFlight:        make(chan struct{}, maxInFlightExchanges),
+		secondaryFlight: make(chan struct{}, maxInFlightExchanges),
+	}
+	query := new(dns.Msg)
+	query.SetQuestion("example.com.", dns.TypeA)
+	raw, err := query.Pack()
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := resolver.Exchange(ctx, raw); !errors.Is(err, context.Canceled) {
+		t.Fatalf("Exchange() error = %v, want context.Canceled", err)
+	}
+	if primary.calls.Load() != 0 || secondary.calls.Load() != 0 {
+		t.Fatalf("cancelled exchange reached upstreams: primary:%d secondary:%d",
+			primary.calls.Load(), secondary.calls.Load())
+	}
+}
+
+type blockingUpstream struct {
+	calls   atomic.Int32
+	release chan struct{}
+}
+
+func (u *blockingUpstream) Exchange(*dns.Msg) (*dns.Msg, error) {
+	u.calls.Add(1)
+	<-u.release
+	return nil, errors.New("primary exchange released")
+}
+
+func (u *blockingUpstream) Address() string { return "blocking" }
+func (u *blockingUpstream) Close() error    { return nil }

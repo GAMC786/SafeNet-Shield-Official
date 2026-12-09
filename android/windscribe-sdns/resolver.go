@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"net"
 	"net/url"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -36,11 +37,13 @@ var (
 
 // Resolver is safe for concurrent Exchange calls.
 type Resolver struct {
-	upstream  upstream.Upstream
-	timeout   time.Duration
-	closeOnce sync.Once
-	closeErr  error
-	inFlight  chan struct{}
+	upstream        upstream.Upstream
+	secondary       upstream.Upstream
+	timeout         time.Duration
+	closeOnce       sync.Once
+	closeErr        error
+	inFlight        chan struct{}
+	secondaryFlight chan struct{}
 }
 
 // New validates stamp and creates a resolver without making a network request.
@@ -51,13 +54,39 @@ func New(stamp string, timeout time.Duration) (*Resolver, error) {
 	if stamp == "" {
 		return nil, fmt.Errorf("%w: stamp is empty", ErrInvalidStamp)
 	}
+	var secondaryStamp string
 	if strings.HasPrefix(stamp, configStampPrefix) {
 		var err error
-		stamp, err = stampFromConfig(stamp)
+		stamp, secondaryStamp, err = stampsFromConfig(stamp)
 		if err != nil {
 			return nil, err
 		}
 	}
+	if timeout <= 0 {
+		timeout = defaultTimeout
+	}
+	primary, err := newUpstream(stamp, timeout)
+	if err != nil {
+		return nil, err
+	}
+	var secondary upstream.Upstream
+	if secondaryStamp != "" {
+		secondary, err = newUpstream(secondaryStamp, timeout)
+		if err != nil {
+			_ = primary.Close()
+			return nil, err
+		}
+	}
+	return &Resolver{
+		upstream:        primary,
+		secondary:       secondary,
+		timeout:         timeout,
+		inFlight:        make(chan struct{}, maxInFlightExchanges),
+		secondaryFlight: make(chan struct{}, maxInFlightExchanges),
+	}, nil
+}
+
+func newUpstream(stamp string, timeout time.Duration) (upstream.Upstream, error) {
 	parsed, err := dnsstamps.NewServerStampFromString(stamp)
 	if err != nil {
 		return nil, fmt.Errorf("%w: %v", ErrInvalidStamp, err)
@@ -79,20 +108,13 @@ func New(stamp string, timeout time.Duration) (*Resolver, error) {
 	if net.ParseIP(strings.Trim(host, "[]")) == nil {
 		return nil, fmt.Errorf("%w: hostname bootstrap is disabled", ErrInvalidStamp)
 	}
-	if timeout <= 0 {
-		timeout = defaultTimeout
-	}
 	// AddressToUpstream performs the remaining protocol/address validation.
 	// It constructs clients only; no exchange or bootstrap query occurs here.
 	u, err := upstream.AddressToUpstream(stamp, &upstream.Options{Timeout: timeout})
 	if err != nil {
 		return nil, fmt.Errorf("%w: %v", ErrInvalidStamp, err)
 	}
-	return &Resolver{
-		upstream: u,
-		timeout:  timeout,
-		inFlight: make(chan struct{}, maxInFlightExchanges),
-	}, nil
+	return u, nil
 }
 
 // ConfigStamp packages a selected SafeNet resolver for the Android
@@ -110,32 +132,55 @@ func ConfigStamp(config ResolverConfig) (string, error) {
 }
 
 type ResolverConfig struct {
-	Type        string `json:"type"`
-	Primary     string `json:"primaryAddress"`
-	BootstrapIP string `json:"bootstrapIp,omitempty"`
+	Type               string `json:"type"`
+	Primary            string `json:"primaryAddress"`
+	BootstrapIP        string `json:"bootstrapIp,omitempty"`
+	Secondary          string `json:"secondaryAddress,omitempty"`
+	SecondaryBootstrap string `json:"secondaryBootstrapIp,omitempty"`
 }
 
 func stampFromConfig(encoded string) (string, error) {
+	primary, _, err := stampsFromConfig(encoded)
+	return primary, err
+}
+
+func stampsFromConfig(encoded string) (string, string, error) {
 	payload, err := base64.RawURLEncoding.DecodeString(strings.TrimPrefix(encoded, configStampPrefix))
 	if err != nil || len(payload) == 0 || len(payload) > 4096 {
-		return "", fmt.Errorf("%w: resolver configuration envelope is invalid", ErrInvalidStamp)
+		return "", "", fmt.Errorf("%w: resolver configuration envelope is invalid", ErrInvalidStamp)
 	}
 	var config ResolverConfig
 	if err := json.Unmarshal(payload, &config); err != nil {
-		return "", fmt.Errorf("%w: resolver configuration is invalid", ErrInvalidStamp)
+		return "", "", fmt.Errorf("%w: resolver configuration is invalid", ErrInvalidStamp)
 	}
 	if config.Type == "sdns" {
-		if !strings.HasPrefix(config.Primary, "sdns://") {
-			return "", fmt.Errorf("%w: selected resolver stamp is invalid", ErrInvalidStamp)
+		if !strings.HasPrefix(config.Primary, "sdns://") || strings.TrimSpace(config.Secondary) != "" {
+			return "", "", fmt.Errorf("%w: selected resolver stamp is invalid", ErrInvalidStamp)
 		}
-		return config.Primary, nil
+		return config.Primary, "", nil
 	}
 
+	primary, err := stampForConfigEndpoint(config.Type, config.Primary, config.BootstrapIP)
+	if err != nil {
+		return "", "", err
+	}
+	secondaryAddress := strings.TrimSpace(config.Secondary)
+	if secondaryAddress == "" {
+		return primary, "", nil
+	}
+	secondary, err := stampForConfigEndpoint(config.Type, secondaryAddress, config.SecondaryBootstrap)
+	if err != nil {
+		return "", "", fmt.Errorf("invalid secondary resolver: %w", err)
+	}
+	return primary, secondary, nil
+}
+
+func stampForConfigEndpoint(resolverType, address, bootstrapIP string) (string, error) {
 	proto := dnsstamps.StampProtoTypePlain
 	port := "53"
-	host := strings.TrimSpace(config.Primary)
+	host := strings.TrimSpace(address)
 	path := ""
-	switch config.Type {
+	switch resolverType {
 	case "plain":
 	case "dot":
 		proto = dnsstamps.StampProtoTypeTLS
@@ -143,11 +188,19 @@ func stampFromConfig(encoded string) (string, error) {
 	case "doh":
 		proto = dnsstamps.StampProtoTypeDoH
 		port = "443"
-		endpoint, parseErr := url.Parse(config.Primary)
-		if parseErr != nil || endpoint.Scheme != "https" || endpoint.Hostname() == "" {
-			return "", fmt.Errorf("%w: DoH endpoint must be an HTTPS URL", ErrInvalidStamp)
+		endpoint, parseErr := url.Parse(address)
+		if parseErr != nil || !strings.EqualFold(endpoint.Scheme, "https") ||
+			endpoint.Hostname() == "" || endpoint.User != nil || endpoint.Fragment != "" {
+			return "", fmt.Errorf("%w: DoH endpoint must be an HTTPS URL without credentials or fragments", ErrInvalidStamp)
 		}
 		host = endpoint.Hostname()
+		if endpoint.Port() != "" {
+			customPort, portErr := strconv.Atoi(endpoint.Port())
+			if portErr != nil || customPort < 1 || customPort > 65535 {
+				return "", fmt.Errorf("%w: DoH endpoint port is invalid", ErrInvalidStamp)
+			}
+			port = endpoint.Port()
+		}
 		path = endpoint.EscapedPath()
 		if path == "" {
 			path = "/dns-query"
@@ -156,17 +209,17 @@ func stampFromConfig(encoded string) (string, error) {
 			path += "?" + endpoint.RawQuery
 		}
 	default:
-		return "", fmt.Errorf("%w: unsupported resolver type %q", ErrUnsupportedStamp, config.Type)
+		return "", fmt.Errorf("%w: unsupported resolver type %q", ErrUnsupportedStamp, resolverType)
 	}
 
-	serverIP := net.ParseIP(strings.Trim(config.BootstrapIP, "[]"))
-	if serverIP == nil && config.Type == "plain" {
+	serverIP := net.ParseIP(strings.Trim(bootstrapIP, "[]"))
+	if serverIP == nil && resolverType == "plain" {
 		serverIP = net.ParseIP(strings.Trim(host, "[]"))
 	}
 	if serverIP == nil {
 		return "", fmt.Errorf("%w: resolver bootstrap IP is required", ErrInvalidStamp)
 	}
-	if config.Type == "plain" {
+	if resolverType == "plain" {
 		host = ""
 	}
 	serverAddress := net.JoinHostPort(serverIP.String(), port)
@@ -203,38 +256,89 @@ func (r *Resolver) Exchange(ctx context.Context, rawDNSMessage []byte) ([]byte, 
 		}
 	}
 
-	exchangeCtx, cancel := context.WithTimeout(ctx, r.timeout)
+	attemptTimeout := r.timeout
+	if attemptTimeout <= 0 {
+		attemptTimeout = defaultTimeout
+	}
+	totalTimeout := attemptTimeout
+	if r.secondary != nil {
+		if totalTimeout > time.Duration((1<<63-1)/2) {
+			totalTimeout = time.Duration(1<<63 - 1)
+		} else {
+			totalTimeout *= 2
+		}
+	}
+	exchangeCtx, cancel := context.WithTimeout(ctx, totalTimeout)
 	defer cancel()
-	select {
-	case r.inFlight <- struct{}{}:
-	case <-exchangeCtx.Done():
-		if errors.Is(exchangeCtx.Err(), context.DeadlineExceeded) {
+	primaryCtx, cancelPrimary := context.WithTimeout(exchangeCtx, attemptTimeout)
+	response, primaryErr := r.exchangeWithTimeout(primaryCtx, r.upstream, r.inFlight, req)
+	cancelPrimary()
+	if primaryErr == nil {
+		return response, nil
+	}
+	if r.secondary == nil {
+		return nil, fmt.Errorf("SDNS primary exchange failed: %w", primaryErr)
+	}
+	if err := exchangeCtx.Err(); err != nil {
+		if errors.Is(err, context.DeadlineExceeded) {
 			return nil, ErrExchangeTimeout
 		}
-		return nil, exchangeCtx.Err()
+		return nil, err
+	}
+	secondaryCtx, cancelSecondary := context.WithTimeout(exchangeCtx, attemptTimeout)
+	defer cancelSecondary()
+	response, secondaryErr := r.exchangeWithTimeout(secondaryCtx, r.secondary, r.secondaryFlight, req)
+	if secondaryErr != nil {
+		return nil, fmt.Errorf("SDNS primary exchange failed (%v); secondary exchange failed: %w", primaryErr, secondaryErr)
+	}
+	return response, nil
+}
+
+func (r *Resolver) exchangeWithTimeout(ctx context.Context, u upstream.Upstream, inFlight chan struct{}, req *dns.Msg) ([]byte, error) {
+	if err := ctx.Err(); err != nil {
+		if errors.Is(err, context.DeadlineExceeded) {
+			return nil, ErrExchangeTimeout
+		}
+		return nil, err
+	}
+	select {
+	case inFlight <- struct{}{}:
+	case <-ctx.Done():
+		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+			return nil, ErrExchangeTimeout
+		}
+		return nil, ctx.Err()
+	}
+	if err := ctx.Err(); err != nil {
+		<-inFlight
+		if errors.Is(err, context.DeadlineExceeded) {
+			return nil, ErrExchangeTimeout
+		}
+		return nil, err
 	}
 	result := make(chan exchangeResult, 1)
+	request := req.Copy()
 	go func() {
-		defer func() { <-r.inFlight }()
-		resp, err := r.upstream.Exchange(req)
+		defer func() { <-inFlight }()
+		resp, err := u.Exchange(request)
 		result <- exchangeResult{resp: resp, err: err}
 	}()
 	select {
-	case <-exchangeCtx.Done():
-		if errors.Is(exchangeCtx.Err(), context.DeadlineExceeded) {
+	case <-ctx.Done():
+		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
 			return nil, ErrExchangeTimeout
 		}
-		return nil, exchangeCtx.Err()
+		return nil, ctx.Err()
 	case result := <-result:
 		if result.err != nil {
-			return nil, fmt.Errorf("SDNS exchange failed: %w", result.err)
+			return nil, result.err
 		}
 		if result.resp == nil {
-			return nil, errors.New("SDNS exchange returned an empty response")
+			return nil, errors.New("DNS exchange returned an empty response")
 		}
 		response, err := result.resp.Pack()
 		if err != nil {
-			return nil, fmt.Errorf("invalid SDNS response: %w", err)
+			return nil, fmt.Errorf("invalid DNS response: %w", err)
 		}
 		return response, nil
 	}
@@ -245,7 +349,12 @@ func (r *Resolver) Close() error {
 	if r == nil || r.upstream == nil {
 		return nil
 	}
-	r.closeOnce.Do(func() { r.closeErr = r.upstream.Close() })
+	r.closeOnce.Do(func() {
+		r.closeErr = r.upstream.Close()
+		if r.secondary != nil {
+			r.closeErr = errors.Join(r.closeErr, r.secondary.Close())
+		}
+	})
 	return r.closeErr
 }
 

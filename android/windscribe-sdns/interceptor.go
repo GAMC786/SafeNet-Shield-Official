@@ -92,8 +92,9 @@ type packetDNSInfo struct {
 }
 
 const (
-	maxTrackedFragments = 256
-	fragmentDecisionTTL = 15 * time.Second
+	maxTrackedFragments         = 256
+	fragmentDecisionTTL         = 15 * time.Second
+	maxResolverExchangeDuration = 2 * defaultTimeout
 )
 
 func NewInterceptor(under TunnelDevice, ex Exchanger) (*Interceptor, error) {
@@ -267,7 +268,7 @@ func (i *Interceptor) udpLoop(c *gonet.UDPConn, destination string) {
 		if i.ex == nil {
 			continue
 		}
-		ctx, cancel := context.WithTimeout(i.ctx, 10*time.Second)
+		ctx, cancel := context.WithTimeout(i.ctx, maxResolverExchangeDuration)
 		resp, err := i.ex.Exchange(ctx, query)
 		cancel()
 		if err == nil {
@@ -321,7 +322,7 @@ func (i *Interceptor) tcpConn(c net.Conn, destination string) {
 		if i.ex == nil {
 			return
 		}
-		ctx, cancel := context.WithTimeout(i.ctx, 10*time.Second)
+		ctx, cancel := context.WithTimeout(i.ctx, maxResolverExchangeDuration)
 		resp, err := i.ex.Exchange(ctx, q)
 		cancel()
 		if err != nil || len(resp) > 65535 {

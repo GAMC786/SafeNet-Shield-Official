@@ -216,6 +216,41 @@ func TestPacketFilterOnlyAnswersVirtualResolverQueries(t *testing.T) {
 	}
 }
 
+func TestPacketFilterKeepsFailedResolverQueriesOutOfTunnel(t *testing.T) {
+	primary := &scriptedUpstream{err: errors.New("primary unavailable"), called: make(chan struct{}, 1)}
+	secondary := &scriptedUpstream{err: errors.New("secondary unavailable"), called: make(chan struct{}, 1)}
+	resolver := &Resolver{
+		upstream:        primary,
+		secondary:       secondary,
+		timeout:         time.Second,
+		inFlight:        make(chan struct{}, maxInFlightExchanges),
+		secondaryFlight: make(chan struct{}, maxInFlightExchanges),
+	}
+	f := newFakeTunnel()
+	filter, err := NewPacketFilterWithFirewall(f, resolver, firewallTestSnapshot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer filter.Close()
+	defer resolver.Close()
+
+	if filter.FilterOutboundPacket(ipv4UDP(dnsQueryForName("safe.example"))) {
+		t.Fatal("failed virtual-resolver query was passed to the tunnel engine")
+	}
+	for _, called := range []chan struct{}{primary.called, secondary.called} {
+		select {
+		case <-called:
+		case <-time.After(2 * time.Second):
+			t.Fatal("failed DNS query did not try both configured resolvers")
+		}
+	}
+	select {
+	case packet := <-f.writes:
+		t.Fatalf("failed resolver query unexpectedly reached the tunnel device: %d bytes", len(packet))
+	default:
+	}
+}
+
 type countingExchange struct{ seen chan []byte }
 
 func (e countingExchange) Exchange(_ context.Context, q []byte) ([]byte, error) {

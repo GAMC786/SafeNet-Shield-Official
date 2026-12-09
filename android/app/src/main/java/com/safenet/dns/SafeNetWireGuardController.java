@@ -158,40 +158,85 @@ final class SafeNetWireGuardController {
         JSONObject config = new JSONObject();
         config.put("type", type);
         config.put("primaryAddress", primary);
-        if (type.equals("sdns")) {
-            // Existing stamps are already required to contain a numeric bootstrap endpoint.
-        } else {
-            String host = primary;
-            if (type.equals("doh")) {
-                final URI uri;
-                try {
-                    uri = URI.create(primary);
-                } catch (IllegalArgumentException error) {
-                    throw new IllegalArgumentException("The DoH endpoint must use HTTPS.");
-                }
-                if (!"https".equalsIgnoreCase(uri.getScheme()) || uri.getHost() == null ||
-                        uri.getUserInfo() != null) {
-                    throw new IllegalArgumentException("The DoH endpoint must use HTTPS.");
-                }
-                host = uri.getHost();
-            }
-            final InetAddress[] resolved;
-            try {
-                resolved = InetAddress.getAllByName(host);
-            } catch (Exception error) {
-                throw new IllegalArgumentException("The selected DNS server could not be resolved.");
-            }
-            if (resolved.length == 0) {
-                throw new IllegalArgumentException("The selected DNS server could not be resolved.");
-            }
-            config.put("bootstrapIp", resolved[0].getHostAddress().split("%", 2)[0]);
+        if (type.equals("sdns") && secondary != null && !secondary.trim().isEmpty()) {
+            throw new IllegalArgumentException("The selected DNS stamp does not support a secondary endpoint.");
+        }
+        if (!type.equals("sdns")) {
+            config.put("bootstrapIp", bootstrapAddress(type, primary));
         }
         if (secondary != null && !secondary.trim().isEmpty()) {
-            config.put("secondaryAddress", secondary);
+            String normalizedSecondary = secondary.trim();
+            config.put("secondaryAddress", normalizedSecondary);
+            if (!type.equals("plain")) {
+                config.put("secondaryBootstrapIp", bootstrapAddress(type, normalizedSecondary));
+            } else if (!isNumericAddress(normalizedSecondary)) {
+                throw new IllegalArgumentException("The secondary Plain DNS endpoint must be an IP address.");
+            }
         }
         byte[] bytes = config.toString().getBytes(StandardCharsets.UTF_8);
         String encoded = Base64.encodeToString(bytes,
                 Base64.URL_SAFE | Base64.NO_WRAP | Base64.NO_PADDING);
         return "sdns://safenet-config/" + encoded;
+    }
+
+    private static String bootstrapAddress(String type, String endpoint) {
+        String host = endpoint.trim();
+        if (type.equals("plain")) {
+            if (!isNumericAddress(host)) {
+                throw new IllegalArgumentException("The selected Plain DNS endpoint must be an IP address.");
+            }
+            return host;
+        }
+        if (type.equals("doh")) {
+            final URI uri;
+            try {
+                uri = URI.create(host);
+            } catch (IllegalArgumentException error) {
+                throw new IllegalArgumentException("The DoH endpoint must use HTTPS.");
+            }
+            if (!"https".equalsIgnoreCase(uri.getScheme()) || uri.getHost() == null ||
+                    uri.getUserInfo() != null || uri.getFragment() != null) {
+                throw new IllegalArgumentException("The DoH endpoint must use HTTPS.");
+            }
+            if (uri.getPort() == 0 || uri.getPort() > 65535) {
+                throw new IllegalArgumentException("The DoH endpoint port is invalid.");
+            }
+            host = uri.getHost();
+        }
+        final InetAddress[] resolved;
+        try {
+            resolved = InetAddress.getAllByName(host);
+        } catch (Exception error) {
+            throw new IllegalArgumentException("The selected DNS server could not be resolved.");
+        }
+        if (resolved.length == 0) {
+            throw new IllegalArgumentException("The selected DNS server could not be resolved.");
+        }
+        return resolved[0].getHostAddress().split("%", 2)[0];
+    }
+
+    private static boolean isNumericAddress(String address) {
+        if (address.indexOf('%') >= 0) return false;
+        if (address.indexOf(':') >= 0) {
+            try {
+                return InetAddress.getByName(address) instanceof Inet6Address;
+            } catch (Exception error) {
+                return false;
+            }
+        }
+        String[] parts = address.split("\\.", -1);
+        if (parts.length != 4) return false;
+        for (String part : parts) {
+            if (part.isEmpty() || part.length() > 3) return false;
+            for (int i = 0; i < part.length(); i++) {
+                if (part.charAt(i) < '0' || part.charAt(i) > '9') return false;
+            }
+            try {
+                if (Integer.parseInt(part) > 255) return false;
+            } catch (NumberFormatException error) {
+                return false;
+            }
+        }
+        return true;
     }
 }
