@@ -99,7 +99,7 @@ async function refreshSignatures() {
       maxBuffer: 2 * 1024 * 1024,
     });
   } catch (error) {
-    const processError = error as Error & { stderr?: string; stdout?: string };
+    const processError = error as Error & { killed?: boolean; stderr?: string; stdout?: string };
     const output = [processError.stderr, processError.stdout]
       .filter((value): value is string => Boolean(value?.trim()))
       .join("\n")
