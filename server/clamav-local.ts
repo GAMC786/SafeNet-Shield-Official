@@ -10,6 +10,7 @@ const execFileAsync = promisify(execFile);
 const LOCAL_MODE = "true";
 const DEFAULT_PORT = 3310;
 const MAX_SCAN_BYTES = 64 * 1024 * 1024;
+const FRESHCLAM_TIMEOUT_MS = 10 * 60_000;
 const STARTUP_RETRY_BASE_MS = 30_000;
 const STARTUP_RETRY_MAX_MS = 5 * 60_000;
 
@@ -81,6 +82,9 @@ async function writeConfigs() {
     [
       `DatabaseDirectory ${databaseDirectory()}`,
       "DatabaseMirror database.clamav.net",
+      "ConnectTimeout 30",
+      "ReceiveTimeout 120",
+      "MaxAttempts 3",
       "Checks 12",
       "Foreground yes",
       "",
@@ -91,7 +95,7 @@ async function writeConfigs() {
 async function refreshSignatures() {
   try {
     await execFileAsync("freshclam", ["--config-file", freshclamConfigPath()], {
-      timeout: 120_000,
+      timeout: FRESHCLAM_TIMEOUT_MS,
       maxBuffer: 2 * 1024 * 1024,
     });
   } catch (error) {
@@ -100,7 +104,9 @@ async function refreshSignatures() {
       .filter((value): value is string => Boolean(value?.trim()))
       .join("\n")
       .trim();
-    const message = output || (error instanceof Error ? error.message : "freshclam failed");
+    const message = processError.killed
+      ? "ClamAV signature refresh exceeded its 10-minute startup limit."
+      : output || (error instanceof Error ? error.message : "freshclam failed");
     if (!/up to date|database is up-to-date/i.test(message)) {
       throw new Error(`ClamAV signatures could not be refreshed: ${redactCredentials(message).slice(0, 300)}`);
     }
