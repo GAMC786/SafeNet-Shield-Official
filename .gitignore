@@ -13,3 +13,9 @@ tmp.*/preflight-ca.key
 # Local Android SDK and native-build scratch space
 /.android-sdk/
 /.tmp-android/
+
+# Go local test and workspace files
+*.test
+*.out
+go.work
+go.work.sum
